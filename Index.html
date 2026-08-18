@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FORM/01 — Squat Coach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+<script src="https://unpkg.com/ml5@1.0.1/dist/ml5.min.js"></script>
+<style>
+  :root{
+    --bg:#14171A;
+    --panel:#1B1F23;
+    --line:#2C3238;
+    --text:#EDEEF0;
+    --muted:#8A9099;
+    --good:#C6FF3D;
+    --warn:#FF8A3D;
+    --bad:#FF4D4D;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;}
+  .wrap{max-width:920px;margin:0 auto;padding:20px 16px 60px;}
+  header{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:18px;border-bottom:1px solid var(--line);padding-bottom:14px;}
+  .mark{font-family:'Oswald',sans-serif;font-weight:700;font-size:22px;letter-spacing:0.5px;}
+  .mark span{color:var(--good);}
+  .sub{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;}
+
+  .stage{position:relative;border-radius:4px;overflow:hidden;border:1px solid var(--line);background:#000;aspect-ratio:4/3;}
+  .stage canvas{width:100%!important;height:100%!important;display:block;}
+
+  .hud{position:absolute;inset:0;pointer-events:none;font-family:'JetBrains Mono',monospace;}
+  .hud-top{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;}
+  .rep-count{font-family:'Oswald',sans-serif;font-weight:700;font-size:54px;line-height:1;text-shadow:0 2px 12px rgba(0,0,0,0.6);}
+  .rep-label{font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-top:2px;}
+  .phase-chip{padding:5px 10px;border-radius:2px;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;border:1px solid var(--line);background:rgba(20,23,26,0.85);}
+
+  .gauge-wrap{position:absolute;bottom:12px;right:12px;width:92px;height:92px;}
+  .angle-readout{position:absolute;bottom:12px;left:12px;background:rgba(20,23,26,0.85);border:1px solid var(--line);border-radius:2px;padding:8px 10px;}
+  .angle-readout .val{font-family:'Oswald',sans-serif;font-size:24px;font-weight:600;}
+  .angle-readout .lab{font-size:9px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;}
+
+  .alert-bar{position:absolute;left:12px;right:12px;bottom:112px;text-align:center;padding:8px 10px;border-radius:2px;font-size:12px;letter-spacing:0.5px;font-weight:600;opacity:0;transform:translateY(6px);transition:all .15s ease;}
+  .alert-bar.show{opacity:1;transform:translateY(0);}
+  .alert-bar.warn{background:rgba(255,138,61,0.16);border:1px solid var(--warn);color:var(--warn);}
+  .alert-bar.bad{background:rgba(255,77,77,0.16);border:1px solid var(--bad);color:var(--bad);}
+
+  .controls{display:flex;gap:10px;margin-top:16px;}
+  button{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);padding:12px;font-family:'Inter',sans-serif;font-weight:600;font-size:14px;border-radius:3px;cursor:pointer;}
+  button:hover{border-color:var(--good);}
+  button.primary{background:var(--good);color:#0E1012;border-color:var(--good);}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:16px;margin-top:14px;}
+  .panel h2{font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin:0 0 12px;}
+  .rules{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .rule{display:flex;justify-content:space-between;align-items:center;font-family:'JetBrains Mono',monospace;font-size:12px;border-bottom:1px dashed var(--line);padding-bottom:8px;}
+  .rule .ok{color:var(--good);}
+
+  .log{display:flex;flex-direction:column-reverse;gap:6px;max-height:160px;overflow-y:auto;}
+  .log-row{display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:12px;padding:6px 8px;background:#14171A;border-radius:2px;border-left:2px solid var(--line);}
+  .log-row.good{border-left-color:var(--good);}
+  .log-row.flag{border-left-color:var(--warn);color:var(--warn);}
+
+  .status-line{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);margin-top:10px;text-align:center;}
+  .note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:14px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="mark">FORM<span>/01</span></div>
+      <div class="sub">Squat Depth &amp; Technique Monitor</div>
+    </div>
+    <div class="sub" id="modelStatus">MODEL: LOADING</div>
+  </header>
+
+  <div class="stage" id="stage">
+    <div class="hud">
+      <div class="hud-top">
+        <div>
+          <div class="rep-count" id="repCount">0</div>
+          <div class="rep-label">Reps</div>
+        </div>
+        <div class="phase-chip" id="phaseChip">STANDBY</div>
+      </div>
+      <div class="alert-bar" id="alertBar"></div>
+      <div class="angle-readout">
+        <div class="val" id="kneeAngleVal">--°</div>
+        <div class="lab">Knee angle</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="primary" id="startBtn">Start camera</button>
+    <button id="resetBtn">Reset reps</button>
+  </div>
+
+  <div class="panel">
+    <h2>Technique rules — back squat</h2>
+    <div class="rules">
+      <div class="rule"><span>Depth target</span><span class="ok">≤ 100°</span></div>
+      <div class="rule"><span>Lockout target</span><span class="ok">≥ 165°</span></div>
+      <div class="rule"><span>Knee tracking</span><span class="ok">over foot</span></div>
+      <div class="rule"><span>Torso lean</span><span class="ok">&lt; 45° fwd</span></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Rep log</h2>
+    <div class="log" id="log"></div>
+  </div>
+
+  <p class="note">
+    Runs fully in-browser — pose detection happens on your device, no video is uploaded anywhere. Stand side-on to the camera,
+    full body in frame, in a well-lit space. This first version covers the back squat only; other lifts get their own rule set
+    the same way this one was built. If the camera doesn't start here in preview, download the file and open it directly, or
+    deploy it to elume-hair-style Cloudflare Pages hosting — camera permissions can be blocked inside embedded previews.
+  </p>
+</div>
+
+<script>
+let video;
+let bodyPose;
+let poses = [];
+let connections;
+
+// ---- state machine ----
+let repCount = 0;
+let phase = "standby"; // standby | up | descending | down | ascending
+let lastGoodDepth = false;
+let currentAlert = null;
+let alertTimeout = null;
+
+const DEPTH_THRESHOLD = 100;   // knee angle <= this counts as "down"
+const LOCKOUT_THRESHOLD = 165; // knee angle >= this counts as "up"
+
+function angleBetween(a, b, c) {
+  // angle at point b, formed by points a-b-c, in degrees
+  const ab = { x: a.x - b.x, y: a.y - b.y };
+  const cb = { x: c.x - b.x, y: c.y - b.y };
+  const dot = ab.x * cb.x + ab.y * cb.y;
+  const magAb = Math.hypot(ab.x, ab.y);
+  const magCb = Math.hypot(cb.x, cb.y);
+  if (magAb === 0 || magCb === 0) return null;
+  let cos = dot / (magAb * magCb);
+  cos = Math.max(-1, Math.min(1, cos));
+  return (Math.acos(cos) * 180) / Math.PI;
+}
+
+function getKp(pose, name) {
+  if (!pose || !pose.keypoints) return null;
+  const kp = pose.keypoints.find((k) => k.name === name);
+  if (!kp || kp.confidence < 0.35) return null;
+  return kp;
+}
+
+function pickSide(pose) {
+  // use whichever side (left/right) has higher average confidence this frame
+  const L = ["left_hip", "left_knee", "left_ankle", "left_shoulder"].map((n) => getKp(pose, n));
+  const R = ["right_hip", "right_knee", "right_ankle", "right_shoulder"].map((n) => getKp(pose, n));
+  const score = (arr) => arr.reduce((s, k) => s + (k ? 1 : 0), 0);
+  return score(L) >= score(R) ? { hip: L[0], knee: L[1], ankle: L[2], shoulder: L[3] }
+                               : { hip: R[0], knee: R[1], ankle: R[2], shoulder: R[3] };
+}
+
+function setup() {
+  const stage = document.getElementById("stage");
+  const cnv = createCanvas(640, 480);
+  cnv.parent(stage);
+  pixelDensity(1);
+  noLoop(); // start manually on button press
+}
+
+function draw() {
+  if (!video) return;
+  push();
+  translate(width, 0);
+  scale(-1, 1); // mirror for a natural "looking in a mirror" feel
+  image(video, 0, 0, width, height);
+  pop();
+
+  if (poses.length > 0) {
+    drawSkeleton(poses[0]);
+    evaluateSquat(poses[0]);
+  }
+}
+
+function drawSkeleton(pose) {
+  push();
+  translate(width, 0);
+  scale(-1, 1);
+  stroke(198, 255, 61, 200);
+  strokeWeight(2);
+  if (connections) {
+    for (const [a, b] of connections) {
+      const ka = pose.keypoints[a];
+      const kb = pose.keypoints[b];
+      if (ka && kb && ka.confidence > 0.3 && kb.confidence > 0.3) {
+        line(ka.x, ka.y, kb.x, kb.y);
+      }
+    }
+  }
+  noStroke();
+  fill(237, 238, 240);
+  for (const kp of pose.keypoints) {
+    if (kp.confidence > 0.35) circle(kp.x, kp.y, 6);
+  }
+  pop();
+}
+
+function evaluateSquat(pose) {
+  const side = pickSide(pose);
+  if (!side.hip || !side.knee || !side.ankle || !side.shoulder) {
+    setPhaseChip("NO LOCK", "muted");
+    return;
+  }
+
+  const kneeAngle = angleBetween(side.hip, side.knee, side.ankle);
+  const torsoAngle = angleBetween(side.shoulder, side.hip, side.knee); // proxy for forward lean
+  if (kneeAngle == null) return;
+
+  document.getElementById("kneeAngleVal").textContent = Math.round(kneeAngle) + "°";
+
+  // knee-over-toe check (x is mirrored on screen but we use raw model coords, so compare consistently)
+  const kneeOverToe = Math.abs(side.knee.x - side.ankle.x);
+  const stanceRef = Math.abs(side.hip.x - side.ankle.x) || 1;
+  const valgusRatio = kneeOverToe / stanceRef;
+
+  // ---- rep state machine ----
+  if (phase === "standby" || phase === "up") {
+    if (kneeAngle < LOCKOUT_THRESHOLD - 15) {
+      phase = "descending";
+    } else {
+      setPhaseChip("STANDING", "good");
+    }
+  }
+  if (phase === "descending") {
+    setPhaseChip("DESCENDING", "warn");
+    if (kneeAngle <= DEPTH_THRESHOLD) {
+      phase = "down";
+      lastGoodDepth = true;
+    }
+  }
+  if (phase === "down") {
+    setPhaseChip("DEPTH ✓", "good");
+    if (kneeAngle > DEPTH_THRESHOLD + 8) {
+      phase = "ascending";
+    }
+  }
+  if (phase === "ascending") {
+    setPhaseChip("ASCENDING", "warn");
+    if (kneeAngle >= LOCKOUT_THRESHOLD) {
+      completeRep(lastGoodDepth, torsoAngle, valgusRatio);
+      phase = "up";
+      lastGoodDepth = false;
+    }
+  }
+
+  // live technique alerts, independent of rep completion
+  if (torsoAngle != null && torsoAngle < 45 && phase !== "up" && phase !== "standby") {
+    showAlert("Chest up — leaning too far forward", "warn");
+  } else if (valgusRatio > 0.35 && phase === "down") {
+    showAlert("Knees caving in — push knees out", "bad");
+  } else {
+    clearAlertSoon();
+  }
+}
+
+function completeRep(depthOk, torsoAngle, valgusRatio) {
+  repCount += 1;
+  document.getElementById("repCount").textContent = repCount;
+  const flags = [];
+  if (!depthOk) flags.push("shallow depth");
+  if (torsoAngle != null && torsoAngle < 45) flags.push("forward lean");
+  if (valgusRatio > 0.35) flags.push("knee valgus");
+  addLogRow(repCount, flags);
+}
+
+function addLogRow(n, flags) {
+  const log = document.getElementById("log");
+  const row = document.createElement("div");
+  row.className = "log-row " + (flags.length ? "flag" : "good");
+  row.innerHTML = `<span>REP ${n}</span><span>${flags.length ? flags.join(", ") : "clean"}</span>`;
+  log.appendChild(row);
+}
+
+function setPhaseChip(text, tone) {
+  const chip = document.getElementById("phaseChip");
+  chip.textContent = text;
+  chip.style.color = tone === "good" ? "var(--good)" : tone === "warn" ? "var(--warn)" : "var(--text)";
+}
+
+function showAlert(msg, tone) {
+  const bar = document.getElementById("alertBar");
+  bar.textContent = msg;
+  bar.className = "alert-bar show " + tone;
+  clearTimeout(alertTimeout);
+  alertTimeout = setTimeout(() => bar.classList.remove("show"), 900);
+}
+function clearAlertSoon() {
+  // let the last alert fade on its own timer; nothing to do each frame
+}
+
+function gotPoses(results) {
+  poses = results;
+}
+
+async function startCamera() {
+  document.getElementById("startBtn").textContent = "Starting…";
+  video = createCapture(VIDEO, () => {
+    video.size(640, 480);
+    video.hide();
+    loop();
+    document.getElementById("startBtn").textContent = "Running";
+    document.getElementById("startBtn").disabled = true;
+  });
+}
+
+window.addEventListener("load", () => {
+  bodyPose = ml5.bodyPose("MoveNet", { flipHorizontal: false }, () => {
+    document.getElementById("modelStatus").textContent = "MODEL: READY";
+    connections = bodyPose.getSkeleton ? bodyPose.getSkeleton() : null;
+  });
+
+  document.getElementById("startBtn").addEventListener("click", async () => {
+    await startCamera();
+    bodyPose.detectStart(video.elt, gotPoses);
+  });
+
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    repCount = 0;
+    document.getElementById("repCount").textContent = "0";
+    document.getElementById("log").innerHTML = "";
+    phase = "standby";
+  });
+});
+</script>
+</body>
+</html>
