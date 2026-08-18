@@ -54,6 +54,24 @@
   button{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);padding:12px;font-family:'Inter',sans-serif;font-weight:600;font-size:14px;border-radius:3px;cursor:pointer;}
   button:hover{border-color:var(--good);}
   button.primary{background:var(--good);color:#0E1012;border-color:var(--good);}
+  button:disabled{opacity:0.35;cursor:not-allowed;}
+  button:disabled:hover{border-color:var(--line);}
+
+  .session-row{display:flex;gap:12px;}
+  .panel-col{flex:1 1 0;min-width:0;}
+  .panel-label{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:6px;}
+  .mini-rep{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:1px;color:var(--muted);background:rgba(20,23,26,0.85);border:1px solid var(--line);padding:5px 8px;border-radius:2px;}
+  .pace-readout{text-align:center;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:0.5px;margin-top:10px;min-height:14px;}
+
+  .cta-overlay{position:absolute;inset:0;background:rgba(14,17,18,0.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:22px;opacity:0;pointer-events:none;transition:opacity .25s ease;}
+  .cta-overlay.show{opacity:1;pointer-events:auto;}
+  .cta-title{font-family:'Oswald',sans-serif;font-weight:700;font-size:20px;color:var(--good);}
+  .cta-sub{font-size:12px;color:var(--muted);max-width:200px;line-height:1.4;}
+  .cta-overlay button{margin-top:6px;padding:12px 16px;}
+
+  @media (max-width: 640px){
+    .session-row{flex-direction:column;}
+  }
 
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:16px;margin-top:14px;}
   .panel h2{font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin:0 0 12px;}
@@ -91,27 +109,50 @@
 
   <div class="exercise-tabs" id="exerciseTabs"></div>
 
-  <div class="stage" id="stage">
-    <div class="hud">
-      <div class="hud-top">
-        <div>
-          <div class="rep-count" id="repCount">0</div>
-          <div class="rep-label">Reps</div>
+  <div class="session-row">
+    <div class="panel-col">
+      <div class="panel-label">Coach</div>
+      <div class="stage" id="coachStage">
+        <canvas id="coachCanvas" width="300" height="400"></canvas>
+        <div class="hud">
+          <div class="hud-top">
+            <div class="mini-rep" id="coachRepTag">DEMO 0/3</div>
+            <div class="phase-chip" id="coachPhaseTag">—</div>
+          </div>
         </div>
-        <div class="phase-chip" id="phaseChip">STANDBY</div>
+        <div class="cta-overlay" id="ctaOverlay">
+          <div class="cta-title">Your turn</div>
+          <div class="cta-sub">Match your coach's pace — full reps, no stopping.</div>
+          <button class="primary" id="startTogetherBtn">Start workout with your coach</button>
+        </div>
       </div>
-      <div class="alert-bar" id="alertBar"></div>
-      <div class="angle-readout">
-        <div class="val" id="angleVal">--°</div>
-        <div class="lab" id="angleLab">Angle</div>
+    </div>
+    <div class="panel-col">
+      <div class="panel-label">You</div>
+      <div class="stage" id="stage">
+        <div class="hud">
+          <div class="hud-top">
+            <div>
+              <div class="rep-count" id="repCount">0</div>
+              <div class="rep-label">Reps</div>
+            </div>
+            <div class="phase-chip" id="phaseChip">STANDBY</div>
+          </div>
+          <div class="alert-bar" id="alertBar"></div>
+          <div class="angle-readout">
+            <div class="val" id="angleVal">--°</div>
+            <div class="lab" id="angleLab">Angle</div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 
+  <div class="pace-readout" id="paceReadout"></div>
+
   <div class="controls">
-    <button class="primary" id="startBtn">Start camera</button>
-    <button id="resetBtn">Reset reps</button>
-    <button id="realignBtn">Realign</button>
+    <button id="resetBtn" disabled>Reset reps</button>
+    <button id="realignBtn" disabled>Realign</button>
   </div>
 
   <div class="panel">
@@ -179,6 +220,33 @@ const EXERCISES = {
     // NOT fixed pixel positions, so this works at any distance or height. The bounding box
     // spans shoulder→hip→wrist for this exercise; too small = too far away, too large = too close.
     frame: { minHeightFrac: 0.16, maxHeightFrac: 0.75 },
+    // Coach avatar keyframes — normalized 0..1 rig positions. Only the working
+    // (right) arm moves between top/bottom; everything else holds still, same
+    // as the "elbow pinned, body still" technique rule above. Tweak freely to
+    // adjust how the demo figure looks.
+    coach: {
+      tempo: { down: 900, holdBottom: 350, up: 900, holdTop: 500 },
+      rig: {
+        top: {
+          head: { x: 0.50, y: 0.10 }, neck: { x: 0.50, y: 0.20 }, pelvis: { x: 0.50, y: 0.52 },
+          shoulderL: { x: 0.38, y: 0.22 }, shoulderR: { x: 0.62, y: 0.22 },
+          elbowL: { x: 0.35, y: 0.40 }, elbowR: { x: 0.65, y: 0.40 },
+          wristL: { x: 0.33, y: 0.58 }, wristR: { x: 0.63, y: 0.58 },
+          hipL: { x: 0.43, y: 0.53 }, hipR: { x: 0.57, y: 0.53 },
+          kneeL: { x: 0.42, y: 0.75 }, kneeR: { x: 0.58, y: 0.75 },
+          ankleL: { x: 0.41, y: 0.96 }, ankleR: { x: 0.59, y: 0.96 },
+        },
+        bottom: {
+          head: { x: 0.50, y: 0.10 }, neck: { x: 0.50, y: 0.20 }, pelvis: { x: 0.50, y: 0.52 },
+          shoulderL: { x: 0.38, y: 0.22 }, shoulderR: { x: 0.62, y: 0.22 },
+          elbowL: { x: 0.35, y: 0.40 }, elbowR: { x: 0.65, y: 0.41 },
+          wristL: { x: 0.33, y: 0.58 }, wristR: { x: 0.72, y: 0.26 },
+          hipL: { x: 0.43, y: 0.53 }, hipR: { x: 0.57, y: 0.53 },
+          kneeL: { x: 0.42, y: 0.75 }, kneeR: { x: 0.58, y: 0.75 },
+          ankleL: { x: 0.41, y: 0.96 }, ankleR: { x: 0.59, y: 0.96 },
+        },
+      },
+    },
   },
   squat: {
     label: "Squat",
@@ -213,6 +281,32 @@ const EXERCISES = {
     // Full body (shoulder→hip→knee→ankle) naturally spans much more of the frame than an
     // upper-body-only exercise, so this range is wider/taller than curl's.
     frame: { minHeightFrac: 0.45, maxHeightFrac: 0.97 },
+    // Coach avatar keyframes — hips drop back and down, knees bend forward/out,
+    // torso leans forward, ankles stay planted. Slower tempo than curl, matching
+    // a heavier bodyweight-squat cadence.
+    coach: {
+      tempo: { down: 1200, holdBottom: 400, up: 1200, holdTop: 600 },
+      rig: {
+        top: {
+          head: { x: 0.50, y: 0.08 }, neck: { x: 0.50, y: 0.18 }, pelvis: { x: 0.50, y: 0.48 },
+          shoulderL: { x: 0.39, y: 0.20 }, shoulderR: { x: 0.61, y: 0.20 },
+          elbowL: { x: 0.34, y: 0.36 }, elbowR: { x: 0.66, y: 0.36 },
+          wristL: { x: 0.32, y: 0.52 }, wristR: { x: 0.68, y: 0.52 },
+          hipL: { x: 0.43, y: 0.49 }, hipR: { x: 0.57, y: 0.49 },
+          kneeL: { x: 0.42, y: 0.72 }, kneeR: { x: 0.58, y: 0.72 },
+          ankleL: { x: 0.41, y: 0.95 }, ankleR: { x: 0.59, y: 0.95 },
+        },
+        bottom: {
+          head: { x: 0.53, y: 0.24 }, neck: { x: 0.53, y: 0.33 }, pelvis: { x: 0.51, y: 0.58 },
+          shoulderL: { x: 0.42, y: 0.35 }, shoulderR: { x: 0.64, y: 0.35 },
+          elbowL: { x: 0.30, y: 0.42 }, elbowR: { x: 0.76, y: 0.42 },
+          wristL: { x: 0.24, y: 0.40 }, wristR: { x: 0.82, y: 0.40 },
+          hipL: { x: 0.44, y: 0.59 }, hipR: { x: 0.58, y: 0.59 },
+          kneeL: { x: 0.38, y: 0.68 }, kneeR: { x: 0.64, y: 0.68 },
+          ankleL: { x: 0.41, y: 0.95 }, ankleR: { x: 0.59, y: 0.95 },
+        },
+      },
+    },
   },
 };
 
@@ -240,10 +334,92 @@ const CENTER_BAND = [0.20, 0.80]; // acceptable horizontal center of body, as fr
 const EDGE_MARGIN = 0.04;      // required clearance from frame edges, as fraction of width/height
 
 // ---- smoothing / occlusion handling ----
-const ANGLE_HISTORY_LEN = 5;
+// Kept small on purpose: keypoints are now filtered upstream (OneEuroFilter in
+// resolveRole), so this is just a light final polish on the derived angle, not
+// the primary smoothing pass. A wide window here was stacking with the keypoint
+// filter and adding lag right at the depth/lockout thresholds.
+const ANGLE_HISTORY_LEN = 3;
 let angleHistory = [];
 const HOLD_MS = 350; // how long to keep using a joint's last known position after it drops out
 let lastKnownKp = {}; // role -> { x, y, confidence, t }
+
+// ---- session flow: preview (watch coach demo) -> ready (CTA shown) -> together (live, camera on) ----
+let sessionStage = "preview"; // preview | ready | together
+let modelReady = false;
+let pendingDetectStart = false;
+
+// ---- "keep moving" stall detection during a live rep ----
+let lastMoveTime = Date.now();
+let lastAngleForStall = null;
+const STALL_DELTA_DEG = 3;     // angle change below this counts as "not moving"
+const STALL_TIMEOUT_MS = 2000; // how long mid-rep stillness is tolerated before it's flagged
+
+// ============================================================
+// One Euro Filter — adaptive low-pass filter for jittery position signals.
+// This is the same filtering technique MediaPipe uses internally on its own
+// pose landmarks (LandmarksSmoothingCalculator -> one_euro_filter). The idea:
+// a fixed moving average (what this file used before) smooths noise at rest
+// but *also* smooths real fast motion, so it lags behind quick reps and
+// blunts the angle right when depth/lockout is being judged. One Euro instead
+// raises its cutoff (= trusts the signal more) as measured velocity goes up,
+// so it stays steady when you're still and tracks tightly when you move fast.
+// Reference: Casiez, Roussel & Vogel, "1€ Filter" (CHI 2012).
+// ============================================================
+class OneEuroFilter {
+  constructor(minCutoff = 1.5, beta = 0.3, dCutoff = 1.0) {
+    this.minCutoff = minCutoff;
+    this.beta = beta;
+    this.dCutoff = dCutoff;
+    this.xPrev = null;
+    this.dxPrev = 0;
+    this.tPrev = null;
+  }
+  alpha(cutoff, dt) {
+    const tau = 1.0 / (2 * Math.PI * cutoff);
+    return 1.0 / (1.0 + tau / dt);
+  }
+  filter(x, tSeconds) {
+    if (this.tPrev == null) {
+      this.tPrev = tSeconds;
+      this.xPrev = x;
+      this.dxPrev = 0;
+      return x;
+    }
+    const dt = Math.max(tSeconds - this.tPrev, 1 / 120); // clamp against zero/negative dt
+    const dx = (x - this.xPrev) / dt;
+    const aD = this.alpha(this.dCutoff, dt);
+    const dxHat = aD * dx + (1 - aD) * this.dxPrev;
+    const cutoff = this.minCutoff + this.beta * Math.abs(dxHat);
+    const a = this.alpha(cutoff, dt);
+    const xHat = a * x + (1 - a) * this.xPrev;
+    this.xPrev = xHat;
+    this.dxPrev = dxHat;
+    this.tPrev = tSeconds;
+    return xHat;
+  }
+  reset() {
+    this.xPrev = null;
+    this.dxPrev = 0;
+    this.tPrev = null;
+  }
+}
+
+// One filter pair (x, y) per joint *role* (elbow, knee, ...) — not per left/right side,
+// because pickSideAndResolve can switch which side it's reading frame to frame, and a
+// filter shouldn't treat a left->right handoff as "fast motion" and blow its cutoff open.
+// currentFilterSide tracks the active side so a real side-switch resets state instead of
+// producing a filtered jump.
+let roleFilters = {}; // role -> { x: OneEuroFilter, y: OneEuroFilter }
+let currentFilterSide = null;
+function getRoleFilter(role) {
+  if (!roleFilters[role]) {
+    roleFilters[role] = { x: new OneEuroFilter(1.5, 0.3, 1.0), y: new OneEuroFilter(1.5, 0.3, 1.0) };
+  }
+  return roleFilters[role];
+}
+function resetAllFilters() {
+  roleFilters = {};
+}
 
 function angleBetween(a, b, c) {
   if (!a || !b || !c) return null;
@@ -266,13 +442,16 @@ function rawKp(pose, name) {
 // Resolve a generic role (e.g. "knee") to a tracked point, preferring live detection
 // but briefly holding the last known position if it just dropped out (reduces jitter-driven
 // state machine misses from single-frame occlusion, e.g. an arm swinging past the hip).
-function resolveRole(pose, side, baseName) {
+function resolveRole(pose, side, baseName, role) {
   const name = side + "_" + baseName;
   const kp = rawKp(pose, name);
   const now = Date.now();
   if (kp && kp.confidence >= 0.35) {
-    lastKnownKp[baseName] = { x: kp.x, y: kp.y, confidence: kp.confidence, t: now, held: false };
-    return { point: kp, confidence: kp.confidence, status: "ok" };
+    const f = getRoleFilter(role);
+    const t = now / 1000;
+    const filtered = { x: f.x.filter(kp.x, t), y: f.y.filter(kp.y, t) };
+    lastKnownKp[baseName] = { x: filtered.x, y: filtered.y, confidence: kp.confidence, t: now, held: false };
+    return { point: filtered, confidence: kp.confidence, status: "ok" };
   }
   const held = lastKnownKp[baseName];
   if (held && now - held.t < HOLD_MS) {
@@ -289,10 +468,18 @@ function pickSideAndResolve(pose, roles) {
   }, 0);
   const side = score("left") >= score("right") ? "left" : "right";
 
+  // A genuine side switch (camera angle changed which side is more visible) would make
+  // the filters see a jump and momentarily open their cutoff wide — reset instead so the
+  // new side starts clean rather than "smoothing" across two different limbs.
+  if (currentFilterSide != null && currentFilterSide !== side) {
+    resetAllFilters();
+  }
+  currentFilterSide = side;
+
   const resolved = {};
   const diag = {};
   for (const r of roleNames) {
-    const out = resolveRole(pose, side, roles[r]);
+    const out = resolveRole(pose, side, roles[r], r);
     resolved[r] = out.point;
     diag[r] = { confidence: out.confidence, status: out.status };
   }
@@ -306,6 +493,157 @@ function smoothedAngle(rawAngle) {
   return avg(angleHistory);
 }
 function avg(arr) { return arr.reduce((a, b) => a + b, 0) / arr.length; }
+
+// ============================================================
+// Coach avatar — a procedural stick-figure that demonstrates the active
+// exercise on its own canvas. Runs on a plain requestAnimationFrame loop,
+// fully independent of the camera/p5 loop, so it can demo immediately on
+// load — before the camera is ever requested.
+// ============================================================
+const COACH_BONES = [
+  ["head", "neck"], ["neck", "pelvis"],
+  ["neck", "shoulderL"], ["neck", "shoulderR"],
+  ["shoulderL", "elbowL"], ["elbowL", "wristL"],
+  ["shoulderR", "elbowR"], ["elbowR", "wristR"],
+  ["pelvis", "hipL"], ["pelvis", "hipR"],
+  ["hipL", "kneeL"], ["kneeL", "ankleL"],
+  ["hipR", "kneeR"], ["kneeR", "ankleR"],
+];
+
+let coachCanvas, coachCtx;
+let coachElapsedBase = 0;     // ms of "virtual" run time accumulated for the current exercise
+let coachLastTs = null;
+let coachPaused = false;
+let coachRepCount = 0;
+let demoShownOverlay = false; // guards the preview -> ready transition from firing more than once
+
+function easeInOutQuad(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+function lerpPt(a, b, t) { return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }; }
+
+// Interpolates the coach rig between its top/bottom keyframes based on elapsed
+// virtual time and the exercise's tempo, looping continuously with an ease
+// in the moving phases and a brief hold at each end (like a real trainer's cadence).
+function getCoachFrame(cfg, elapsedMs) {
+  const { down, holdBottom, up, holdTop } = cfg.coach.tempo;
+  const cycle = down + holdBottom + up + holdTop;
+  const t = elapsedMs % cycle;
+  let progress, key;
+  if (t < down) { progress = easeInOutQuad(t / down); key = "descending"; }
+  else if (t < down + holdBottom) { progress = 1; key = "bottom"; }
+  else if (t < down + holdBottom + up) { progress = 1 - easeInOutQuad((t - down - holdBottom) / up); key = "ascending"; }
+  else { progress = 0; key = "top"; }
+
+  const joints = {};
+  for (const j of Object.keys(cfg.coach.rig.top)) {
+    joints[j] = lerpPt(cfg.coach.rig.top[j], cfg.coach.rig.bottom[j], progress);
+  }
+  return { joints, key, cycleMs: cycle };
+}
+
+function coachPhaseLabel(cfg, key) {
+  switch (key) {
+    case "descending": return cfg.phaseLabels.contracting;
+    case "bottom": return cfg.phaseLabels.contracted;
+    case "ascending": return cfg.phaseLabels.rising;
+    default: return cfg.phaseLabels.extended;
+  }
+}
+
+function drawCoach(joints) {
+  const w = coachCanvas.width, h = coachCanvas.height;
+  coachCtx.clearRect(0, 0, w, h);
+  coachCtx.strokeStyle = "rgba(255,255,255,0.06)";
+  coachCtx.lineWidth = 1;
+  coachCtx.beginPath();
+  coachCtx.moveTo(0, h * 0.965);
+  coachCtx.lineTo(w, h * 0.965);
+  coachCtx.stroke();
+
+  const good = "#C6FF3D";
+  coachCtx.strokeStyle = good;
+  coachCtx.lineWidth = 5;
+  coachCtx.lineCap = "round";
+  for (const [a, b] of COACH_BONES) {
+    const pa = joints[a], pb = joints[b];
+    if (!pa || !pb) continue;
+    coachCtx.beginPath();
+    coachCtx.moveTo(pa.x * w, pa.y * h);
+    coachCtx.lineTo(pb.x * w, pb.y * h);
+    coachCtx.stroke();
+  }
+  coachCtx.fillStyle = good;
+  for (const key of Object.keys(joints)) {
+    const p = joints[key];
+    coachCtx.beginPath();
+    coachCtx.arc(p.x * w, p.y * h, key === "head" ? 15 : 6, 0, Math.PI * 2);
+    coachCtx.fill();
+  }
+}
+
+function updatePaceReadout() {
+  const el = document.getElementById("paceReadout");
+  if (sessionStage !== "together") { el.textContent = ""; return; }
+  const diff = coachRepCount - repCount;
+  el.textContent = `Coach ${coachRepCount} · You ${repCount}` + (diff >= 2 ? " — catch up!" : "");
+  el.style.color = diff >= 2 ? "var(--warn)" : "var(--muted)";
+}
+
+function setControlsEnabled(enabled) {
+  document.getElementById("resetBtn").disabled = !enabled;
+  document.getElementById("realignBtn").disabled = !enabled;
+}
+
+// Drives the coach panel every frame, independent of the camera. In "preview"
+// it counts to 3 demo reps then freezes and surfaces the CTA overlay. In
+// "together" it loops indefinitely as a live pacer alongside the user.
+function coachTick(ts) {
+  if (coachLastTs == null) coachLastTs = ts;
+  const dt = ts - coachLastTs;
+  coachLastTs = ts;
+  if (!coachPaused) coachElapsedBase += dt;
+
+  const cfg = EXERCISES[currentExercise];
+  const { joints, key, cycleMs } = getCoachFrame(cfg, coachElapsedBase);
+  const completedCycles = Math.floor(coachElapsedBase / cycleMs);
+
+  if (sessionStage === "preview") {
+    coachRepCount = Math.min(completedCycles, 3);
+    document.getElementById("coachRepTag").textContent = `DEMO ${coachRepCount}/3`;
+    if (completedCycles >= 3 && !demoShownOverlay) {
+      demoShownOverlay = true;
+      coachPaused = true;
+      sessionStage = "ready";
+      document.getElementById("ctaOverlay").classList.add("show");
+    }
+  } else if (sessionStage === "together") {
+    coachRepCount = completedCycles;
+    document.getElementById("coachRepTag").textContent = `COACH · ${coachRepCount} REPS`;
+    updatePaceReadout();
+  }
+
+  drawCoach(joints);
+  document.getElementById("coachPhaseTag").textContent = coachPhaseLabel(cfg, key);
+
+  requestAnimationFrame(coachTick);
+}
+
+function resetCoach() {
+  coachElapsedBase = 0;
+  coachLastTs = null;
+  coachPaused = false;
+  coachRepCount = 0;
+  demoShownOverlay = false;
+  document.getElementById("ctaOverlay").classList.remove("show");
+  document.getElementById("coachRepTag").textContent = "DEMO 0/3";
+}
+
+function addStallRow() {
+  const log = document.getElementById("log");
+  const row = document.createElement("div");
+  row.className = "log-row flag";
+  row.innerHTML = `<span>STALL</span><span>paused mid-rep — redo</span>`;
+  log.appendChild(row);
+}
 
 // ============================================================
 // p5 lifecycle
@@ -503,6 +841,25 @@ function evaluateExercise(pose) {
 
   const check = cfg.checkFn ? cfg.checkFn(side, angle) : { flagged: false, ratio: 0, alertMsg: "", flagLabel: "" };
 
+  // ---- "keep moving" detection: flag genuine mid-rep stillness and make them redo the rep ----
+  if (sessionStage === "together") {
+    if (lastAngleForStall == null || Math.abs(angle - lastAngleForStall) >= STALL_DELTA_DEG) {
+      lastAngleForStall = angle;
+      lastMoveTime = Date.now();
+    }
+    const midRep = phase === "descending" || phase === "ascending";
+    if (midRep && Date.now() - lastMoveTime > STALL_TIMEOUT_MS) {
+      showAlert("Don't stop — keep moving! Redo this rep.", "bad");
+      addStallRow();
+      phase = "up";
+      lastGoodDepth = false;
+      angleHistory = [];
+      lastMoveTime = Date.now();
+      lastAngleForStall = null;
+      return { flagged: true, missing: false };
+    }
+  }
+
   // ---- rep state machine (same shape for every exercise) ----
   if (phase === "standby" || phase === "up") {
     if (angle < cfg.extendThreshold - 15) {
@@ -616,6 +973,14 @@ function switchExercise(key) {
   alignStartTime = null;
   angleHistory = [];
   lastKnownKp = {};
+  resetAllFilters();
+  currentFilterSide = null;
+  sessionStage = "preview";
+  lastMoveTime = Date.now();
+  lastAngleForStall = null;
+  resetCoach();
+  setControlsEnabled(false);
+  document.getElementById("paceReadout").textContent = "";
   document.getElementById("repCount").textContent = "0";
   document.getElementById("log").innerHTML = "";
   document.getElementById("angleLab").textContent = cfg.angleLabel;
@@ -645,25 +1010,53 @@ function gotPoses(results) {
 }
 
 async function startCamera() {
-  document.getElementById("startBtn").textContent = "Starting…";
   video = createCapture(VIDEO, () => {
     video.size(480, 640);
     video.hide();
     loop();
-    document.getElementById("startBtn").textContent = "Running";
-    document.getElementById("startBtn").disabled = true;
   });
 }
 
 window.addEventListener("load", () => {
-  bodyPose = ml5.bodyPose("MoveNet", { flipHorizontal: false }, () => {
+  coachCanvas = document.getElementById("coachCanvas");
+  coachCtx = coachCanvas.getContext("2d");
+
+  // modelType matters here: ml5's MoveNet default is MULTIPOSE_LIGHTNING, which spends
+  // its compute budget tracking *multiple* people even though gotPoses() only ever reads
+  // poses[0]. SINGLEPOSE_THUNDER is calibrated specifically for one person and trades a
+  // little speed for materially better per-keypoint accuracy — worth it here since this
+  // app was never using the multi-person capability it was paying for.
+  bodyPose = ml5.bodyPose("MoveNet", { modelType: "SINGLEPOSE_THUNDER", flipHorizontal: false }, () => {
+    modelReady = true;
     document.getElementById("modelStatus").textContent = "MODEL: READY";
     connections = bodyPose.getSkeleton ? bodyPose.getSkeleton() : null;
+    if (pendingDetectStart && video) {
+      bodyPose.detectStart(video.elt, gotPoses);
+      pendingDetectStart = false;
+    }
   });
 
-  document.getElementById("startBtn").addEventListener("click", async () => {
-    await startCamera();
-    bodyPose.detectStart(video.elt, gotPoses);
+  document.getElementById("startTogetherBtn").addEventListener("click", async () => {
+    document.getElementById("ctaOverlay").classList.remove("show");
+    sessionStage = "together";
+    coachPaused = false;
+    coachElapsedBase = 0;
+    coachLastTs = null;
+    setControlsEnabled(true);
+
+    if (!video) {
+      // First time starting: request the camera, then start detection once the
+      // model is ready (it may still be loading — detectStart is deferred via
+      // pendingDetectStart in that case, and fires as soon as MODEL: READY hits).
+      await startCamera();
+      if (modelReady) {
+        bodyPose.detectStart(video.elt, gotPoses);
+      } else {
+        pendingDetectStart = true;
+      }
+    }
+    // If the camera is already running (e.g. switched exercises mid-session),
+    // just resuming sessionStage + the alignment gate (already "align") is enough.
   });
 
   document.getElementById("resetBtn").addEventListener("click", () => {
@@ -676,10 +1069,14 @@ window.addEventListener("load", () => {
   document.getElementById("realignBtn").addEventListener("click", () => {
     appMode = "align";
     alignStartTime = null;
+    resetAllFilters();
+    currentFilterSide = null;
     document.getElementById("alertBar").classList.remove("show");
   });
 
+  setControlsEnabled(false);
   switchExercise(currentExercise);
+  requestAnimationFrame(coachTick);
 });
 </script>
 </body>
