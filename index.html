@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>FORM/01 — Squat Coach</title>
+<title>FORM/01 — Workout Coach</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -28,7 +28,11 @@
   .mark span{color:var(--good);}
   .sub{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;}
 
-  .stage{position:relative;border-radius:4px;overflow:hidden;border:1px solid var(--line);background:#000;aspect-ratio:4/3;}
+  .exercise-tabs{display:flex;gap:8px;margin-bottom:14px;}
+  .ex-tab{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--muted);padding:10px;font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:1px;text-transform:uppercase;border-radius:3px;cursor:pointer;text-align:center;}
+  .ex-tab.active{border-color:var(--good);color:var(--good);background:rgba(198,255,61,0.08);}
+
+  .stage{position:relative;border-radius:4px;overflow:hidden;border:1px solid var(--line);background:#000;aspect-ratio:3/4;max-height:78vh;margin:0 auto;}
   .stage canvas{width:100%!important;height:100%!important;display:block;}
 
   .hud{position:absolute;inset:0;pointer-events:none;font-family:'JetBrains Mono',monospace;}
@@ -37,7 +41,6 @@
   .rep-label{font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-top:2px;}
   .phase-chip{padding:5px 10px;border-radius:2px;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;border:1px solid var(--line);background:rgba(20,23,26,0.85);}
 
-  .gauge-wrap{position:absolute;bottom:12px;right:12px;width:92px;height:92px;}
   .angle-readout{position:absolute;bottom:12px;left:12px;background:rgba(20,23,26,0.85);border:1px solid var(--line);border-radius:2px;padding:8px 10px;}
   .angle-readout .val{font-family:'Oswald',sans-serif;font-size:24px;font-weight:600;}
   .angle-readout .lab{font-size:9px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;}
@@ -58,6 +61,15 @@
   .rule{display:flex;justify-content:space-between;align-items:center;font-family:'JetBrains Mono',monospace;font-size:12px;border-bottom:1px dashed var(--line);padding-bottom:8px;}
   .rule .ok{color:var(--good);}
 
+  .diag-list{display:flex;flex-direction:column;gap:6px;}
+  .diag-row{display:flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-size:12px;}
+  .diag-dot{width:9px;height:9px;border-radius:50%;background:var(--bad);flex-shrink:0;}
+  .diag-dot.ok{background:var(--good);}
+  .diag-dot.held{background:var(--warn);}
+  .diag-name{width:110px;color:var(--muted);text-transform:capitalize;}
+  .diag-conf{color:var(--text);}
+  .diag-hint{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5;}
+
   .log{display:flex;flex-direction:column-reverse;gap:6px;max-height:160px;overflow-y:auto;}
   .log-row{display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:12px;padding:6px 8px;background:#14171A;border-radius:2px;border-left:2px solid var(--line);}
   .log-row.good{border-left-color:var(--good);}
@@ -72,10 +84,12 @@
   <header>
     <div>
       <div class="mark">FORM<span>/01</span></div>
-      <div class="sub">Squat Depth &amp; Technique Monitor</div>
+      <div class="sub" id="exerciseSub">Bicep Curl Rep &amp; Form Monitor</div>
     </div>
     <div class="sub" id="modelStatus">MODEL: LOADING</div>
   </header>
+
+  <div class="exercise-tabs" id="exerciseTabs"></div>
 
   <div class="stage" id="stage">
     <div class="hud">
@@ -88,8 +102,8 @@
       </div>
       <div class="alert-bar" id="alertBar"></div>
       <div class="angle-readout">
-        <div class="val" id="kneeAngleVal">--°</div>
-        <div class="lab">Knee angle</div>
+        <div class="val" id="angleVal">--°</div>
+        <div class="lab" id="angleLab">Angle</div>
       </div>
     </div>
   </div>
@@ -97,15 +111,24 @@
   <div class="controls">
     <button class="primary" id="startBtn">Start camera</button>
     <button id="resetBtn">Reset reps</button>
+    <button id="realignBtn">Realign</button>
   </div>
 
   <div class="panel">
-    <h2>Technique rules — back squat</h2>
-    <div class="rules">
-      <div class="rule"><span>Depth target</span><span class="ok">≤ 100°</span></div>
-      <div class="rule"><span>Lockout target</span><span class="ok">≥ 165°</span></div>
-      <div class="rule"><span>Knee tracking</span><span class="ok">over foot</span></div>
-      <div class="rule"><span>Torso lean</span><span class="ok">&lt; 45° fwd</span></div>
+    <h2 id="rulesTitle">Technique rules</h2>
+    <div class="rules" id="rulesGrid"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Joint tracking</h2>
+    <div class="diag-list" id="diagList"></div>
+    <div class="diag-hint">
+      Red = not detected this frame. Orange = briefly lost, holding last known position. Green = tracked.
+      The box on screen adapts to your actual size and distance — it just checks that every joint is visible,
+      you're reasonably centered, and not too close or far. Once that holds for a moment, tracking starts and
+      the skeleton itself turns green for correct form or red when a technique check is flagged. Moving closer,
+      farther, or briefly out of frame won't reset your reps — the rep count and angle math don't depend on
+      distance. Tap Realign any time to recalibrate framing.
     </div>
   </div>
 
@@ -114,32 +137,116 @@
     <div class="log" id="log"></div>
   </div>
 
-  <p class="note">
-    Runs fully in-browser — pose detection happens on your device, no video is uploaded anywhere. Stand side-on to the camera,
-    full body in frame, in a well-lit space. This first version covers the back squat only; other lifts get their own rule set
-    the same way this one was built. If the camera doesn't start here in preview, download the file and open it directly, or
-    deploy it to elume-hair-style Cloudflare Pages hosting — camera permissions can be blocked inside embedded previews.
+  <p class="note" id="footNote">
+    Runs fully in-browser — pose detection happens on your device, no video is uploaded anywhere. Camera frame is
+    portrait to fit full-body exercises. If the camera doesn't start here in preview, download the file and open it
+    directly — camera permissions can be blocked inside embedded previews.
   </p>
 </div>
 
 <script>
+// ============================================================
+// Exercise configs — add a new exercise by adding an entry here.
+// jointRoles: generic role name -> base keypoint name (left_/right_ prefix added automatically)
+// angleJoints: [a, b, c] generic role names; angle is measured at b
+// low/high thresholds operate on the smoothed angle
+// checkFn(side, smoothedAngle) returns { flagged, ratio, alertMsg } for a secondary technique check (optional)
+// ============================================================
+const EXERCISES = {
+  curl: {
+    label: "Bicep Curl",
+    subtitle: "Bicep Curl Rep & Form Monitor",
+    angleLabel: "Elbow angle",
+    jointRoles: { shoulder: "shoulder", elbow: "elbow", wrist: "wrist", hip: "hip" },
+    angleJoints: ["shoulder", "elbow", "wrist"],
+    contractThreshold: 50,   // angle <= this = contracted (curled)
+    extendThreshold: 160,    // angle >= this = extended (arm down)
+    phaseLabels: { extended: "EXTENDED", contracting: "CURLING", contracted: "CURLED ✓", rising: "LOWERING" },
+    rules: [
+      { label: "Contraction target", target: "≤ 50°" },
+      { label: "Extension target", target: "≥ 160°" },
+      { label: "Elbow position", target: "pinned to side" },
+      { label: "Body swing", target: "minimal" },
+    ],
+    checkFn: (side) => {
+      const drift = Math.abs(side.elbow.x - side.shoulder.x);
+      const ref = Math.hypot(side.hip.x - side.shoulder.x, side.hip.y - side.shoulder.y) || 1;
+      const ratio = drift / ref;
+      return { flagged: ratio > 0.45, ratio, alertMsg: "Elbow swinging — pin it to your side", flagLabel: "elbow swing" };
+    },
+    footNote: "Stand facing the camera or slightly angled, with your working arm's shoulder, elbow, and wrist all visible.",
+    // Acceptable body-scale range for framing, expressed as a fraction of frame height —
+    // NOT fixed pixel positions, so this works at any distance or height. The bounding box
+    // spans shoulder→hip→wrist for this exercise; too small = too far away, too large = too close.
+    frame: { minHeightFrac: 0.16, maxHeightFrac: 0.75 },
+  },
+  squat: {
+    label: "Squat",
+    subtitle: "Squat Depth & Technique Monitor",
+    angleLabel: "Knee angle",
+    jointRoles: { shoulder: "shoulder", hip: "hip", knee: "knee", ankle: "ankle" },
+    angleJoints: ["hip", "knee", "ankle"],
+    contractThreshold: 100,  // angle <= this = depth reached
+    extendThreshold: 160,    // angle >= this = standing (lowered from 165 — more forgiving lockout)
+    phaseLabels: { extended: "STANDING", contracting: "DESCENDING", contracted: "DEPTH ✓", rising: "ASCENDING" },
+    rules: [
+      { label: "Depth target", target: "≤ 100°" },
+      { label: "Lockout target", target: "≥ 160°" },
+      { label: "Knee tracking", target: "over foot" },
+      { label: "Torso lean", target: "< 45° fwd" },
+    ],
+    checkFn: (side) => {
+      const torsoAngle = angleBetween(side.shoulder, side.hip, side.knee);
+      const kneeOverToe = Math.abs(side.knee.x - side.ankle.x);
+      const stanceRef = Math.abs(side.hip.x - side.ankle.x) || 1;
+      const valgusRatio = kneeOverToe / stanceRef;
+      const leaning = torsoAngle != null && torsoAngle < 45;
+      const caving = valgusRatio > 0.35;
+      return {
+        flagged: leaning || caving,
+        ratio: valgusRatio,
+        alertMsg: caving ? "Knees caving in — push knees out" : "Chest up — leaning too far forward",
+        flagLabel: [leaning ? "forward lean" : null, caving ? "knee valgus" : null].filter(Boolean).join(", "),
+      };
+    },
+    footNote: "Stand side-on to the camera, full body in frame — head to feet — in a well-lit space, a few extra steps back from where you'd stand for an upper-body exercise.",
+    // Full body (shoulder→hip→knee→ankle) naturally spans much more of the frame than an
+    // upper-body-only exercise, so this range is wider/taller than curl's.
+    frame: { minHeightFrac: 0.45, maxHeightFrac: 0.97 },
+  },
+};
+
+let currentExercise = "curl";
+
+// ============================================================
+// Pose + rendering state
+// ============================================================
 let video;
 let bodyPose;
 let poses = [];
 let connections;
 
-// ---- state machine ----
+// ---- rep state machine ----
 let repCount = 0;
 let phase = "standby"; // standby | up | descending | down | ascending
 let lastGoodDepth = false;
-let currentAlert = null;
 let alertTimeout = null;
 
-const DEPTH_THRESHOLD = 100;   // knee angle <= this counts as "down"
-const LOCKOUT_THRESHOLD = 165; // knee angle >= this counts as "up"
+// ---- alignment gate: user must be fully tracked and reasonably framed before tracking starts ----
+let appMode = "align"; // align | tracking
+let alignStartTime = null;
+const ALIGN_HOLD_MS = 700;    // continuous good framing required before tracking starts
+const CENTER_BAND = [0.20, 0.80]; // acceptable horizontal center of body, as fraction of frame width
+const EDGE_MARGIN = 0.04;      // required clearance from frame edges, as fraction of width/height
+
+// ---- smoothing / occlusion handling ----
+const ANGLE_HISTORY_LEN = 5;
+let angleHistory = [];
+const HOLD_MS = 350; // how long to keep using a joint's last known position after it drops out
+let lastKnownKp = {}; // role -> { x, y, confidence, t }
 
 function angleBetween(a, b, c) {
-  // angle at point b, formed by points a-b-c, in degrees
+  if (!a || !b || !c) return null;
   const ab = { x: a.x - b.x, y: a.y - b.y };
   const cb = { x: c.x - b.x, y: c.y - b.y };
   const dot = ab.x * cb.x + ab.y * cb.y;
@@ -151,25 +258,61 @@ function angleBetween(a, b, c) {
   return (Math.acos(cos) * 180) / Math.PI;
 }
 
-function getKp(pose, name) {
+function rawKp(pose, name) {
   if (!pose || !pose.keypoints) return null;
-  const kp = pose.keypoints.find((k) => k.name === name);
-  if (!kp || kp.confidence < 0.35) return null;
-  return kp;
+  return pose.keypoints.find((k) => k.name === name) || null;
 }
 
-function pickSide(pose) {
-  // use whichever side (left/right) has higher average confidence this frame
-  const L = ["left_hip", "left_knee", "left_ankle", "left_shoulder"].map((n) => getKp(pose, n));
-  const R = ["right_hip", "right_knee", "right_ankle", "right_shoulder"].map((n) => getKp(pose, n));
-  const score = (arr) => arr.reduce((s, k) => s + (k ? 1 : 0), 0);
-  return score(L) >= score(R) ? { hip: L[0], knee: L[1], ankle: L[2], shoulder: L[3] }
-                               : { hip: R[0], knee: R[1], ankle: R[2], shoulder: R[3] };
+// Resolve a generic role (e.g. "knee") to a tracked point, preferring live detection
+// but briefly holding the last known position if it just dropped out (reduces jitter-driven
+// state machine misses from single-frame occlusion, e.g. an arm swinging past the hip).
+function resolveRole(pose, side, baseName) {
+  const name = side + "_" + baseName;
+  const kp = rawKp(pose, name);
+  const now = Date.now();
+  if (kp && kp.confidence >= 0.35) {
+    lastKnownKp[baseName] = { x: kp.x, y: kp.y, confidence: kp.confidence, t: now, held: false };
+    return { point: kp, confidence: kp.confidence, status: "ok" };
+  }
+  const held = lastKnownKp[baseName];
+  if (held && now - held.t < HOLD_MS) {
+    return { point: { x: held.x, y: held.y }, confidence: held.confidence, status: "held" };
+  }
+  return { point: null, confidence: kp ? kp.confidence : 0, status: "lost" };
 }
 
+function pickSideAndResolve(pose, roles) {
+  const roleNames = Object.keys(roles);
+  const score = (side) => roleNames.reduce((s, r) => {
+    const kp = rawKp(pose, side + "_" + roles[r]);
+    return s + (kp && kp.confidence >= 0.35 ? 1 : 0);
+  }, 0);
+  const side = score("left") >= score("right") ? "left" : "right";
+
+  const resolved = {};
+  const diag = {};
+  for (const r of roleNames) {
+    const out = resolveRole(pose, side, roles[r]);
+    resolved[r] = out.point;
+    diag[r] = { confidence: out.confidence, status: out.status };
+  }
+  return { side: resolved, diag };
+}
+
+function smoothedAngle(rawAngle) {
+  if (rawAngle == null) return angleHistory.length ? avg(angleHistory) : null;
+  angleHistory.push(rawAngle);
+  if (angleHistory.length > ANGLE_HISTORY_LEN) angleHistory.shift();
+  return avg(angleHistory);
+}
+function avg(arr) { return arr.reduce((a, b) => a + b, 0) / arr.length; }
+
+// ============================================================
+// p5 lifecycle
+// ============================================================
 function setup() {
   const stage = document.getElementById("stage");
-  const cnv = createCanvas(640, 480);
+  const cnv = createCanvas(480, 640);
   cnv.parent(stage);
   pixelDensity(1);
   noLoop(); // start manually on button press
@@ -184,17 +327,141 @@ function draw() {
   pop();
 
   if (poses.length > 0) {
-    drawSkeleton(poses[0]);
-    evaluateSquat(poses[0]);
+    const pose = poses[0];
+    if (appMode === "align") {
+      const align = evaluateAlignment(pose);
+      drawGuide(align);
+      drawSkeleton(pose, null); // neutral color while aligning
+      updateAlignBanner(align);
+    } else {
+      const result = evaluateExercise(pose);
+      drawSkeleton(pose, result);
+    }
+  } else {
+    updateDiagnostics(null, {});
   }
 }
 
-function drawSkeleton(pose) {
+// ============================================================
+// Alignment gate — checks that every required joint is tracked and that the body
+// is reasonably framed (right size, centered, not clipped at the edges). Nothing here
+// is a fixed pixel position, so it adapts automatically to the person's height and
+// their distance from the camera.
+// ============================================================
+function evaluateAlignment(pose) {
+  const cfg = EXERCISES[currentExercise];
+  const { side, diag } = pickSideAndResolve(pose, cfg.jointRoles);
+  updateDiagnostics(pose, diag);
+
+  const roles = Object.keys(cfg.jointRoles);
+  const tracked = {};
+  let trackedCount = 0;
+  const pts = [];
+  for (const role of roles) {
+    const joint = side[role];
+    tracked[role] = !!joint;
+    if (joint) { trackedCount++; pts.push(joint); }
+  }
+  const allTracked = trackedCount === roles.length;
+
+  let reason = null;
+  let bbox = null;
+  if (allTracked) {
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    bbox = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+    const heightFrac = (bbox.maxY - bbox.minY) / height;
+    const centerXFrac = ((bbox.minX + bbox.maxX) / 2) / width;
+    const clipped =
+      bbox.minX < EDGE_MARGIN * width || bbox.maxX > (1 - EDGE_MARGIN) * width ||
+      bbox.minY < EDGE_MARGIN * height || bbox.maxY > (1 - EDGE_MARGIN) * height;
+
+    if (heightFrac < cfg.frame.minHeightFrac) reason = "far";
+    else if (heightFrac > cfg.frame.maxHeightFrac) reason = "close";
+    else if (centerXFrac < CENTER_BAND[0] || centerXFrac > CENTER_BAND[1]) reason = "center";
+    else if (clipped) reason = "clipped";
+  } else {
+    reason = "missing";
+  }
+
+  const allAligned = allTracked && reason == null;
+  const now = Date.now();
+  if (allAligned) {
+    if (alignStartTime == null) alignStartTime = now;
+    if (now - alignStartTime >= ALIGN_HOLD_MS) startTracking();
+  } else {
+    alignStartTime = null;
+  }
+
+  return { tracked, trackedCount, total: roles.length, allAligned, reason, bbox, side };
+}
+
+function startTracking() {
+  appMode = "tracking";
+  phase = "standby";
+  angleHistory = [];
+  document.getElementById("alertBar").classList.remove("show");
+}
+
+function drawGuide(align) {
   push();
   translate(width, 0);
   scale(-1, 1);
-  stroke(198, 255, 61, 200);
-  strokeWeight(2);
+
+  // framing box — reflects the actual detected body extent, not a fixed target position,
+  // so it tracks the person wherever they stand and at whatever distance
+  if (align.bbox) {
+    const pad = 24;
+    noFill();
+    strokeWeight(3);
+    stroke(align.allAligned ? color(198, 255, 61, 220) : color(255, 138, 61, 200));
+    rect(align.bbox.minX - pad, align.bbox.minY - pad,
+         (align.bbox.maxX - align.bbox.minX) + pad * 2,
+         (align.bbox.maxY - align.bbox.minY) + pad * 2, 8);
+  }
+
+  // per-joint dots at their live detected position, colored by tracked status —
+  // shows exactly which joint isn't visible yet, wherever the person is standing
+  for (const role of Object.keys(align.tracked)) {
+    const p = align.side[role];
+    if (!p) continue;
+    noStroke();
+    fill(align.tracked[role] ? color(198, 255, 61) : color(255, 77, 77));
+    circle(p.x, p.y, 10);
+  }
+  pop();
+}
+
+function alignReasonText(align) {
+  switch (align.reason) {
+    case "missing": return "Move so your full " + (currentExercise === "squat" ? "body" : "arm and torso") + " is visible";
+    case "far": return "Step closer to the camera";
+    case "close": return "Step back from the camera";
+    case "center": return "Move to the center of frame";
+    case "clipped": return "Move fully into frame";
+    default: return "Aligned — hold still…";
+  }
+}
+
+function updateAlignBanner(align) {
+  const bar = document.getElementById("alertBar");
+  setPhaseChip(`ALIGN ${align.trackedCount}/${align.total}`, align.allAligned ? "good" : "warn");
+  bar.textContent = alignReasonText(align);
+  bar.className = "alert-bar show warn";
+}
+
+function drawSkeleton(pose, result) {
+  push();
+  translate(width, 0);
+  scale(-1, 1);
+
+  let c = color(138, 144, 153, 200); // neutral gray (align mode / no verdict yet)
+  if (result) {
+    if (result.missing) c = color(138, 144, 153, 160);
+    else if (result.flagged) c = color(255, 77, 77, 220);
+    else c = color(198, 255, 61, 220);
+  }
+  stroke(c);
+  strokeWeight(3);
   if (connections) {
     for (const [a, b] of connections) {
       const ka = pose.keypoints[a];
@@ -205,78 +472,83 @@ function drawSkeleton(pose) {
     }
   }
   noStroke();
-  fill(237, 238, 240);
+  fill(c);
   for (const kp of pose.keypoints) {
-    if (kp.confidence > 0.35) circle(kp.x, kp.y, 6);
+    if (kp.confidence > 0.35) circle(kp.x, kp.y, 7);
   }
   pop();
 }
 
-function evaluateSquat(pose) {
-  const side = pickSide(pose);
-  if (!side.hip || !side.knee || !side.ankle || !side.shoulder) {
+// ============================================================
+// Generic rep engine — driven by the active exercise config
+// ============================================================
+function evaluateExercise(pose) {
+  const cfg = EXERCISES[currentExercise];
+  const { side, diag } = pickSideAndResolve(pose, cfg.jointRoles);
+
+  updateDiagnostics(pose, diag);
+
+  const missing = cfg.angleJoints.some((r) => !side[r]) || Object.keys(cfg.jointRoles).some((r) => !side[r]);
+  if (missing) {
     setPhaseChip("NO LOCK", "muted");
-    return;
+    return { flagged: false, missing: true };
   }
 
-  const kneeAngle = angleBetween(side.hip, side.knee, side.ankle);
-  const torsoAngle = angleBetween(side.shoulder, side.hip, side.knee); // proxy for forward lean
-  if (kneeAngle == null) return;
+  const [a, b, c] = cfg.angleJoints;
+  const rawAngle = angleBetween(side[a], side[b], side[c]);
+  const angle = smoothedAngle(rawAngle);
+  if (angle == null) return { flagged: false, missing: true };
 
-  document.getElementById("kneeAngleVal").textContent = Math.round(kneeAngle) + "°";
+  document.getElementById("angleVal").textContent = Math.round(angle) + "°";
 
-  // knee-over-toe check (x is mirrored on screen but we use raw model coords, so compare consistently)
-  const kneeOverToe = Math.abs(side.knee.x - side.ankle.x);
-  const stanceRef = Math.abs(side.hip.x - side.ankle.x) || 1;
-  const valgusRatio = kneeOverToe / stanceRef;
+  const check = cfg.checkFn ? cfg.checkFn(side, angle) : { flagged: false, ratio: 0, alertMsg: "", flagLabel: "" };
 
-  // ---- rep state machine ----
+  // ---- rep state machine (same shape for every exercise) ----
   if (phase === "standby" || phase === "up") {
-    if (kneeAngle < LOCKOUT_THRESHOLD - 15) {
+    if (angle < cfg.extendThreshold - 15) {
       phase = "descending";
     } else {
-      setPhaseChip("STANDING", "good");
+      setPhaseChip(cfg.phaseLabels.extended, "good");
     }
   }
   if (phase === "descending") {
-    setPhaseChip("DESCENDING", "warn");
-    if (kneeAngle <= DEPTH_THRESHOLD) {
+    setPhaseChip(cfg.phaseLabels.contracting, "warn");
+    if (angle <= cfg.contractThreshold) {
       phase = "down";
       lastGoodDepth = true;
     }
   }
   if (phase === "down") {
-    setPhaseChip("DEPTH ✓", "good");
-    if (kneeAngle > DEPTH_THRESHOLD + 8) {
+    setPhaseChip(cfg.phaseLabels.contracted, "good");
+    if (angle > cfg.contractThreshold + 8) {
       phase = "ascending";
     }
   }
   if (phase === "ascending") {
-    setPhaseChip("ASCENDING", "warn");
-    if (kneeAngle >= LOCKOUT_THRESHOLD) {
-      completeRep(lastGoodDepth, torsoAngle, valgusRatio);
+    setPhaseChip(cfg.phaseLabels.rising, "warn");
+    if (angle >= cfg.extendThreshold) {
+      completeRep(lastGoodDepth, check);
       phase = "up";
       lastGoodDepth = false;
     }
   }
 
-  // live technique alerts, independent of rep completion
-  if (torsoAngle != null && torsoAngle < 45 && phase !== "up" && phase !== "standby") {
-    showAlert("Chest up — leaning too far forward", "warn");
-  } else if (valgusRatio > 0.35 && phase === "down") {
-    showAlert("Knees caving in — push knees out", "bad");
+  const activeCheck = check.flagged && phase !== "up" && phase !== "standby";
+  if (activeCheck) {
+    showAlert(check.alertMsg, "warn");
   } else {
     clearAlertSoon();
   }
+
+  return { flagged: activeCheck, missing: false };
 }
 
-function completeRep(depthOk, torsoAngle, valgusRatio) {
+function completeRep(depthOk, check) {
   repCount += 1;
   document.getElementById("repCount").textContent = repCount;
   const flags = [];
-  if (!depthOk) flags.push("shallow depth");
-  if (torsoAngle != null && torsoAngle < 45) flags.push("forward lean");
-  if (valgusRatio > 0.35) flags.push("knee valgus");
+  if (!depthOk) flags.push("partial range");
+  if (check.flagged && check.flagLabel) flags.push(check.flagLabel);
   addLogRow(repCount, flags);
 }
 
@@ -301,8 +573,71 @@ function showAlert(msg, tone) {
   clearTimeout(alertTimeout);
   alertTimeout = setTimeout(() => bar.classList.remove("show"), 900);
 }
-function clearAlertSoon() {
-  // let the last alert fade on its own timer; nothing to do each frame
+function clearAlertSoon() {}
+
+// ============================================================
+// Diagnostics panel — shows exactly which joints are tracked/held/lost
+// ============================================================
+function updateDiagnostics(pose, diag) {
+  const cfg = EXERCISES[currentExercise];
+  const list = document.getElementById("diagList");
+  list.innerHTML = "";
+  for (const role of Object.keys(cfg.jointRoles)) {
+    const d = diag[role] || { confidence: 0, status: "lost" };
+    const row = document.createElement("div");
+    row.className = "diag-row";
+    const dotClass = d.status === "ok" ? "ok" : d.status === "held" ? "held" : "";
+    row.innerHTML = `<span class="diag-dot ${dotClass}"></span><span class="diag-name">${role}</span><span class="diag-conf">${(d.confidence * 100).toFixed(0)}%${d.status === "held" ? " (held)" : ""}</span>`;
+    list.appendChild(row);
+  }
+}
+
+// ============================================================
+// Exercise switching + UI wiring
+// ============================================================
+function renderTabs() {
+  const tabs = document.getElementById("exerciseTabs");
+  tabs.innerHTML = "";
+  for (const key of Object.keys(EXERCISES)) {
+    const btn = document.createElement("div");
+    btn.className = "ex-tab" + (key === currentExercise ? " active" : "");
+    btn.textContent = EXERCISES[key].label;
+    btn.addEventListener("click", () => switchExercise(key));
+    tabs.appendChild(btn);
+  }
+}
+
+function switchExercise(key) {
+  currentExercise = key;
+  const cfg = EXERCISES[key];
+  repCount = 0;
+  phase = "standby";
+  appMode = "align";
+  alignStartTime = null;
+  angleHistory = [];
+  lastKnownKp = {};
+  document.getElementById("repCount").textContent = "0";
+  document.getElementById("log").innerHTML = "";
+  document.getElementById("angleLab").textContent = cfg.angleLabel;
+  document.getElementById("angleVal").textContent = "--°";
+  document.getElementById("exerciseSub").textContent = cfg.subtitle;
+  document.getElementById("rulesTitle").textContent = "Technique rules — " + cfg.label.toLowerCase();
+  document.getElementById("footNote").textContent =
+    "Runs fully in-browser — pose detection happens on your device, no video is uploaded anywhere. " + cfg.footNote +
+    " If the camera doesn't start here in preview, download the file and open it directly — camera permissions can be blocked inside embedded previews.";
+
+  const grid = document.getElementById("rulesGrid");
+  grid.innerHTML = "";
+  for (const rule of cfg.rules) {
+    const div = document.createElement("div");
+    div.className = "rule";
+    div.innerHTML = `<span>${rule.label}</span><span class="ok">${rule.target}</span>`;
+    grid.appendChild(div);
+  }
+  setPhaseChip("ALIGN 0/" + Object.keys(cfg.jointRoles).length, "muted");
+  document.getElementById("alertBar").classList.remove("show");
+  updateDiagnostics(null, {});
+  renderTabs();
 }
 
 function gotPoses(results) {
@@ -312,7 +647,7 @@ function gotPoses(results) {
 async function startCamera() {
   document.getElementById("startBtn").textContent = "Starting…";
   video = createCapture(VIDEO, () => {
-    video.size(640, 480);
+    video.size(480, 640);
     video.hide();
     loop();
     document.getElementById("startBtn").textContent = "Running";
@@ -337,6 +672,14 @@ window.addEventListener("load", () => {
     document.getElementById("log").innerHTML = "";
     phase = "standby";
   });
+
+  document.getElementById("realignBtn").addEventListener("click", () => {
+    appMode = "align";
+    alignStartTime = null;
+    document.getElementById("alertBar").classList.remove("show");
+  });
+
+  switchExercise(currentExercise);
 });
 </script>
 </body>
