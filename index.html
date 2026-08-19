@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>FORM/01 — Workout Coach</title>
+<title>FORM/01 — Workout Rep &amp; Form Monitor</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -22,7 +22,7 @@
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;}
-  .wrap{max-width:920px;margin:0 auto;padding:20px 16px 60px;}
+  .wrap{max-width:640px;margin:0 auto;padding:20px 16px 60px;}
   header{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:18px;border-bottom:1px solid var(--line);padding-bottom:14px;}
   .mark{font-family:'Oswald',sans-serif;font-weight:700;font-size:22px;letter-spacing:0.5px;}
   .mark span{color:var(--good);}
@@ -54,24 +54,20 @@
   button{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);padding:12px;font-family:'Inter',sans-serif;font-weight:600;font-size:14px;border-radius:3px;cursor:pointer;}
   button:hover{border-color:var(--good);}
   button.primary{background:var(--good);color:#0E1012;border-color:var(--good);}
+  button.danger:hover{border-color:var(--bad);}
   button:disabled{opacity:0.35;cursor:not-allowed;}
   button:disabled:hover{border-color:var(--line);}
 
-  .session-row{display:flex;gap:12px;}
-  .panel-col{flex:1 1 0;min-width:0;}
-  .panel-label{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:6px;}
-  .mini-rep{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:1px;color:var(--muted);background:rgba(20,23,26,0.85);border:1px solid var(--line);padding:5px 8px;border-radius:2px;}
-  .pace-readout{text-align:center;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:0.5px;margin-top:10px;min-height:14px;}
-
-  .cta-overlay{position:absolute;inset:0;background:rgba(14,17,18,0.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:22px;opacity:0;pointer-events:none;transition:opacity .25s ease;}
+  .cta-overlay{position:absolute;inset:0;background:rgba(14,17,18,0.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:22px;opacity:0;pointer-events:none;transition:opacity .25s ease;z-index:5;}
   .cta-overlay.show{opacity:1;pointer-events:auto;}
   .cta-title{font-family:'Oswald',sans-serif;font-weight:700;font-size:20px;color:var(--good);}
-  .cta-sub{font-size:12px;color:var(--muted);max-width:200px;line-height:1.4;}
+  .cta-sub{font-size:12px;color:var(--muted);max-width:260px;line-height:1.4;}
   .cta-overlay button{margin-top:6px;padding:12px 16px;}
 
-  @media (max-width: 640px){
-    .session-row{flex-direction:column;}
-  }
+  .summary-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:280px;margin-top:8px;}
+  .stat-box{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px;text-align:left;}
+  .stat-box .n{font-family:'Oswald',sans-serif;font-size:22px;font-weight:700;color:var(--good);}
+  .stat-box .l{font-size:9px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-top:2px;}
 
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:16px;margin-top:14px;}
   .panel h2{font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin:0 0 12px;}
@@ -93,6 +89,15 @@
   .log-row.good{border-left-color:var(--good);}
   .log-row.flag{border-left-color:var(--warn);color:var(--warn);}
 
+  .hist-row{display:flex;justify-content:space-between;align-items:center;font-family:'JetBrains Mono',monospace;font-size:12px;padding:9px 4px;border-bottom:1px dashed var(--line);}
+  .hist-row:last-child{border-bottom:none;}
+  .hist-main{color:var(--text);}
+  .hist-sub{color:var(--muted);font-size:11px;margin-top:2px;}
+  .hist-pct{font-family:'Oswald',sans-serif;font-weight:700;}
+  .hist-empty{color:var(--muted);font-size:12px;text-align:center;padding:12px 0;}
+  .hist-clear{margin-top:10px;background:transparent;border:1px solid var(--line);color:var(--muted);font-size:11px;padding:8px;}
+  .hist-clear:hover{color:var(--bad);border-color:var(--bad);}
+
   .status-line{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);margin-top:10px;text-align:center;}
   .note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:14px;}
 </style>
@@ -109,50 +114,40 @@
 
   <div class="exercise-tabs" id="exerciseTabs"></div>
 
-  <div class="session-row">
-    <div class="panel-col">
-      <div class="panel-label">Coach</div>
-      <div class="stage" id="coachStage">
-        <canvas id="coachCanvas" width="300" height="400"></canvas>
-        <div class="hud">
-          <div class="hud-top">
-            <div class="mini-rep" id="coachRepTag">DEMO 0/3</div>
-            <div class="phase-chip" id="coachPhaseTag">—</div>
-          </div>
+  <div class="stage" id="stage">
+    <div class="hud">
+      <div class="hud-top">
+        <div>
+          <div class="rep-count" id="repCount">0</div>
+          <div class="rep-label">Reps</div>
         </div>
-        <div class="cta-overlay" id="ctaOverlay">
-          <div class="cta-title">Your turn</div>
-          <div class="cta-sub">Match your coach's pace — full reps, no stopping.</div>
-          <button class="primary" id="startTogetherBtn">Start workout with your coach</button>
-        </div>
+        <div class="phase-chip" id="phaseChip">STANDBY</div>
+      </div>
+      <div class="alert-bar" id="alertBar"></div>
+      <div class="angle-readout">
+        <div class="val" id="angleVal">--°</div>
+        <div class="lab" id="angleLab">Angle</div>
       </div>
     </div>
-    <div class="panel-col">
-      <div class="panel-label">You</div>
-      <div class="stage" id="stage">
-        <div class="hud">
-          <div class="hud-top">
-            <div>
-              <div class="rep-count" id="repCount">0</div>
-              <div class="rep-label">Reps</div>
-            </div>
-            <div class="phase-chip" id="phaseChip">STANDBY</div>
-          </div>
-          <div class="alert-bar" id="alertBar"></div>
-          <div class="angle-readout">
-            <div class="val" id="angleVal">--°</div>
-            <div class="lab" id="angleLab">Angle</div>
-          </div>
-        </div>
-      </div>
+
+    <div class="cta-overlay show" id="startOverlay">
+      <div class="cta-title">Ready when you are</div>
+      <div class="cta-sub">Step into frame, line yourself up with the outline, and the arrows will guide each rep.</div>
+      <button class="primary" id="startBtn">Start workout</button>
+    </div>
+
+    <div class="cta-overlay" id="summaryOverlay">
+      <div class="cta-title">Workout complete</div>
+      <div class="cta-sub" id="summarySub">—</div>
+      <div class="summary-stats" id="summaryStats"></div>
+      <button class="primary" id="summaryCloseBtn">Done</button>
     </div>
   </div>
-
-  <div class="pace-readout" id="paceReadout"></div>
 
   <div class="controls">
     <button id="resetBtn" disabled>Reset reps</button>
     <button id="realignBtn" disabled>Realign</button>
+    <button id="endBtn" class="danger" disabled>End workout</button>
   </div>
 
   <div class="panel">
@@ -165,11 +160,10 @@
     <div class="diag-list" id="diagList"></div>
     <div class="diag-hint">
       Red = not detected this frame. Orange = briefly lost, holding last known position. Green = tracked.
-      The box on screen adapts to your actual size and distance — it just checks that every joint is visible,
-      you're reasonably centered, and not too close or far. Once that holds for a moment, tracking starts and
-      the skeleton itself turns green for correct form or red when a technique check is flagged. Moving closer,
-      farther, or briefly out of frame won't reset your reps — the rep count and angle math don't depend on
-      distance. Tap Realign any time to recalibrate framing.
+      Step into the outline shown on screen — it adapts to your actual size and distance, it just checks every
+      joint is visible and you're reasonably centered. Once that holds for a moment, tracking starts and arrows
+      appear telling you which way to move. Moving closer, farther, or briefly out of frame won't reset your
+      reps. Tap Realign any time to recalibrate framing.
     </div>
   </div>
 
@@ -178,10 +172,17 @@
     <div class="log" id="log"></div>
   </div>
 
+  <div class="panel">
+    <h2>Workout history</h2>
+    <div class="hist-list" id="historyList"></div>
+    <button class="hist-clear" id="clearHistoryBtn">Clear history</button>
+  </div>
+
   <p class="note" id="footNote">
     Runs fully in-browser — pose detection happens on your device, no video is uploaded anywhere. Camera frame is
-    portrait to fit full-body exercises. If the camera doesn't start here in preview, download the file and open it
-    directly — camera permissions can be blocked inside embedded previews.
+    portrait to fit full-body exercises. Workout history is saved locally in this browser only (nothing is sent
+    anywhere) — clearing site data or switching devices/browsers will lose it. If the camera doesn't start here
+    in preview, download the file and open it directly — camera permissions can be blocked inside embedded previews.
   </p>
 </div>
 
@@ -192,6 +193,9 @@
 // angleJoints: [a, b, c] generic role names; angle is measured at b
 // low/high thresholds operate on the smoothed angle
 // checkFn(side, smoothedAngle) returns { flagged, ratio, alertMsg } for a secondary technique check (optional)
+// guide: which joint the directional arrow attaches to, and which screen direction
+// ("up"/"down") means "contracting toward target" vs "extending back out" — this is what
+// drives the yellow-arrow / green-check rep guidance in place of a coach avatar.
 // ============================================================
 const EXERCISES = {
   curl: {
@@ -217,36 +221,15 @@ const EXERCISES = {
     },
     footNote: "Stand facing the camera or slightly angled, with your working arm's shoulder, elbow, and wrist all visible.",
     // Acceptable body-scale range for framing, expressed as a fraction of frame height —
-    // NOT fixed pixel positions, so this works at any distance or height. The bounding box
-    // spans shoulder→hip→wrist for this exercise; too small = too far away, too large = too close.
+    // NOT fixed pixel positions, so this works at any distance or height.
     frame: { minHeightFrac: 0.16, maxHeightFrac: 0.75 },
-    // Coach avatar keyframes — normalized 0..1 rig positions. Only the working
-    // (right) arm moves between top/bottom; everything else holds still, same
-    // as the "elbow pinned, body still" technique rule above. Tweak freely to
-    // adjust how the demo figure looks.
-    coach: {
-      tempo: { down: 900, holdBottom: 350, up: 900, holdTop: 500 },
-      rig: {
-        top: {
-          head: { x: 0.50, y: 0.10 }, neck: { x: 0.50, y: 0.20 }, pelvis: { x: 0.50, y: 0.52 },
-          shoulderL: { x: 0.38, y: 0.22 }, shoulderR: { x: 0.62, y: 0.22 },
-          elbowL: { x: 0.35, y: 0.40 }, elbowR: { x: 0.65, y: 0.40 },
-          wristL: { x: 0.33, y: 0.58 }, wristR: { x: 0.63, y: 0.58 },
-          hipL: { x: 0.43, y: 0.53 }, hipR: { x: 0.57, y: 0.53 },
-          kneeL: { x: 0.42, y: 0.75 }, kneeR: { x: 0.58, y: 0.75 },
-          ankleL: { x: 0.41, y: 0.96 }, ankleR: { x: 0.59, y: 0.96 },
-        },
-        bottom: {
-          head: { x: 0.50, y: 0.10 }, neck: { x: 0.50, y: 0.20 }, pelvis: { x: 0.50, y: 0.52 },
-          shoulderL: { x: 0.38, y: 0.22 }, shoulderR: { x: 0.62, y: 0.22 },
-          elbowL: { x: 0.35, y: 0.40 }, elbowR: { x: 0.65, y: 0.41 },
-          wristL: { x: 0.33, y: 0.58 }, wristR: { x: 0.72, y: 0.26 },
-          hipL: { x: 0.43, y: 0.53 }, hipR: { x: 0.57, y: 0.53 },
-          kneeL: { x: 0.42, y: 0.75 }, kneeR: { x: 0.58, y: 0.75 },
-          ankleL: { x: 0.41, y: 0.96 }, ankleR: { x: 0.59, y: 0.96 },
-        },
-      },
+    // Rough neutral-stance silhouette, normalized 0..1 within the stage — this is what the
+    // "step into the outline" shadow is drawn from. Arms roughly at sides, elbow bent slightly.
+    silhouette: {
+      head: { x: 0.5, y: 0.16 }, neckY: 0.24, hipY: 0.55, shoulderHalfW: 0.13, hipHalfW: 0.1,
+      armSide: "right", // which side's arm is drawn away from the body to hint the working arm
     },
+    guide: { role: "wrist", contractDir: "up", extendDir: "down" },
   },
   squat: {
     label: "Squat",
@@ -278,35 +261,12 @@ const EXERCISES = {
       };
     },
     footNote: "Stand side-on to the camera, full body in frame — head to feet — in a well-lit space, a few extra steps back from where you'd stand for an upper-body exercise.",
-    // Full body (shoulder→hip→knee→ankle) naturally spans much more of the frame than an
-    // upper-body-only exercise, so this range is wider/taller than curl's.
     frame: { minHeightFrac: 0.45, maxHeightFrac: 0.97 },
-    // Coach avatar keyframes — hips drop back and down, knees bend forward/out,
-    // torso leans forward, ankles stay planted. Slower tempo than curl, matching
-    // a heavier bodyweight-squat cadence.
-    coach: {
-      tempo: { down: 1200, holdBottom: 400, up: 1200, holdTop: 600 },
-      rig: {
-        top: {
-          head: { x: 0.50, y: 0.08 }, neck: { x: 0.50, y: 0.18 }, pelvis: { x: 0.50, y: 0.48 },
-          shoulderL: { x: 0.39, y: 0.20 }, shoulderR: { x: 0.61, y: 0.20 },
-          elbowL: { x: 0.34, y: 0.36 }, elbowR: { x: 0.66, y: 0.36 },
-          wristL: { x: 0.32, y: 0.52 }, wristR: { x: 0.68, y: 0.52 },
-          hipL: { x: 0.43, y: 0.49 }, hipR: { x: 0.57, y: 0.49 },
-          kneeL: { x: 0.42, y: 0.72 }, kneeR: { x: 0.58, y: 0.72 },
-          ankleL: { x: 0.41, y: 0.95 }, ankleR: { x: 0.59, y: 0.95 },
-        },
-        bottom: {
-          head: { x: 0.53, y: 0.24 }, neck: { x: 0.53, y: 0.33 }, pelvis: { x: 0.51, y: 0.58 },
-          shoulderL: { x: 0.42, y: 0.35 }, shoulderR: { x: 0.64, y: 0.35 },
-          elbowL: { x: 0.30, y: 0.42 }, elbowR: { x: 0.76, y: 0.42 },
-          wristL: { x: 0.24, y: 0.40 }, wristR: { x: 0.82, y: 0.40 },
-          hipL: { x: 0.44, y: 0.59 }, hipR: { x: 0.58, y: 0.59 },
-          kneeL: { x: 0.38, y: 0.68 }, kneeR: { x: 0.64, y: 0.68 },
-          ankleL: { x: 0.41, y: 0.95 }, ankleR: { x: 0.59, y: 0.95 },
-        },
-      },
+    silhouette: {
+      head: { x: 0.5, y: 0.08 }, neckY: 0.16, hipY: 0.5, shoulderHalfW: 0.1, hipHalfW: 0.09,
+      armSide: null, legHalfW: 0.09,
     },
+    guide: { role: "hip", contractDir: "down", extendDir: "up" },
   },
 };
 
@@ -325,6 +285,7 @@ let repCount = 0;
 let phase = "standby"; // standby | up | descending | down | ascending
 let lastGoodDepth = false;
 let alertTimeout = null;
+let repStartTime = null;
 
 // ---- alignment gate: user must be fully tracked and reasonably framed before tracking starts ----
 let appMode = "align"; // align | tracking
@@ -343,10 +304,15 @@ let angleHistory = [];
 const HOLD_MS = 350; // how long to keep using a joint's last known position after it drops out
 let lastKnownKp = {}; // role -> { x, y, confidence, t }
 
-// ---- session flow: preview (watch coach demo) -> ready (CTA shown) -> together (live, camera on) ----
-let sessionStage = "preview"; // preview | ready | together
+// ---- workout lifecycle (replaces the old preview/ready/together coach flow) ----
+let workoutActive = false;   // camera running + a workout in progress
 let modelReady = false;
 let pendingDetectStart = false;
+let workoutStartTime = null;
+
+// ---- current-session rep log, used to build the post-workout summary ----
+let sessionReps = []; // { n, flags, durationMs, t }
+let firstPoseAt = null; // set the first time gotPoses() ever fires with a real pose — used by the watchdog below
 
 // ---- "keep moving" stall detection during a live rep ----
 let lastMoveTime = Date.now();
@@ -354,15 +320,22 @@ let lastAngleForStall = null;
 const STALL_DELTA_DEG = 3;     // angle change below this counts as "not moving"
 const STALL_TIMEOUT_MS = 2000; // how long mid-rep stillness is tolerated before it's flagged
 
+// ---- directional-arrow rep guidance ----
+// Replaces the old side-by-side coach avatar. arrowFlashUntil/arrowFlashGood drive a brief
+// green-checkmark flash at the top and bottom of each rep; otherwise a yellow arrow points
+// the direction the tracked joint still needs to move.
+let arrowFlashUntil = 0;
+const ARROW_FLASH_MS = 550;
+
 // ============================================================
 // One Euro Filter — adaptive low-pass filter for jittery position signals.
 // This is the same filtering technique MediaPipe uses internally on its own
 // pose landmarks (LandmarksSmoothingCalculator -> one_euro_filter). The idea:
-// a fixed moving average (what this file used before) smooths noise at rest
-// but *also* smooths real fast motion, so it lags behind quick reps and
-// blunts the angle right when depth/lockout is being judged. One Euro instead
-// raises its cutoff (= trusts the signal more) as measured velocity goes up,
-// so it stays steady when you're still and tracks tightly when you move fast.
+// a fixed moving average smooths noise at rest but *also* smooths real fast
+// motion, so it lags behind quick reps and blunts the angle right when
+// depth/lockout is being judged. One Euro instead raises its cutoff (= trusts
+// the signal more) as measured velocity goes up, so it stays steady when
+// you're still and tracks tightly when you move fast.
 // Reference: Casiez, Roussel & Vogel, "1€ Filter" (CHI 2012).
 // ============================================================
 class OneEuroFilter {
@@ -494,155 +467,18 @@ function smoothedAngle(rawAngle) {
 }
 function avg(arr) { return arr.reduce((a, b) => a + b, 0) / arr.length; }
 
-// ============================================================
-// Coach avatar — a procedural stick-figure that demonstrates the active
-// exercise on its own canvas. Runs on a plain requestAnimationFrame loop,
-// fully independent of the camera/p5 loop, so it can demo immediately on
-// load — before the camera is ever requested.
-// ============================================================
-const COACH_BONES = [
-  ["head", "neck"], ["neck", "pelvis"],
-  ["neck", "shoulderL"], ["neck", "shoulderR"],
-  ["shoulderL", "elbowL"], ["elbowL", "wristL"],
-  ["shoulderR", "elbowR"], ["elbowR", "wristR"],
-  ["pelvis", "hipL"], ["pelvis", "hipR"],
-  ["hipL", "kneeL"], ["kneeL", "ankleL"],
-  ["hipR", "kneeR"], ["kneeR", "ankleR"],
-];
-
-let coachCanvas, coachCtx;
-let coachElapsedBase = 0;     // ms of "virtual" run time accumulated for the current exercise
-let coachLastTs = null;
-let coachPaused = false;
-let coachRepCount = 0;
-let demoShownOverlay = false; // guards the preview -> ready transition from firing more than once
-
-function easeInOutQuad(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
-function lerpPt(a, b, t) { return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }; }
-
-// Interpolates the coach rig between its top/bottom keyframes based on elapsed
-// virtual time and the exercise's tempo, looping continuously with an ease
-// in the moving phases and a brief hold at each end (like a real trainer's cadence).
-function getCoachFrame(cfg, elapsedMs) {
-  const { down, holdBottom, up, holdTop } = cfg.coach.tempo;
-  const cycle = down + holdBottom + up + holdTop;
-  const t = elapsedMs % cycle;
-  let progress, key;
-  if (t < down) { progress = easeInOutQuad(t / down); key = "descending"; }
-  else if (t < down + holdBottom) { progress = 1; key = "bottom"; }
-  else if (t < down + holdBottom + up) { progress = 1 - easeInOutQuad((t - down - holdBottom) / up); key = "ascending"; }
-  else { progress = 0; key = "top"; }
-
-  const joints = {};
-  for (const j of Object.keys(cfg.coach.rig.top)) {
-    joints[j] = lerpPt(cfg.coach.rig.top[j], cfg.coach.rig.bottom[j], progress);
-  }
-  return { joints, key, cycleMs: cycle };
-}
-
-function coachPhaseLabel(cfg, key) {
-  switch (key) {
-    case "descending": return cfg.phaseLabels.contracting;
-    case "bottom": return cfg.phaseLabels.contracted;
-    case "ascending": return cfg.phaseLabels.rising;
-    default: return cfg.phaseLabels.extended;
-  }
-}
-
-function drawCoach(joints) {
-  const w = coachCanvas.width, h = coachCanvas.height;
-  coachCtx.clearRect(0, 0, w, h);
-  coachCtx.strokeStyle = "rgba(255,255,255,0.06)";
-  coachCtx.lineWidth = 1;
-  coachCtx.beginPath();
-  coachCtx.moveTo(0, h * 0.965);
-  coachCtx.lineTo(w, h * 0.965);
-  coachCtx.stroke();
-
-  const good = "#C6FF3D";
-  coachCtx.strokeStyle = good;
-  coachCtx.lineWidth = 5;
-  coachCtx.lineCap = "round";
-  for (const [a, b] of COACH_BONES) {
-    const pa = joints[a], pb = joints[b];
-    if (!pa || !pb) continue;
-    coachCtx.beginPath();
-    coachCtx.moveTo(pa.x * w, pa.y * h);
-    coachCtx.lineTo(pb.x * w, pb.y * h);
-    coachCtx.stroke();
-  }
-  coachCtx.fillStyle = good;
-  for (const key of Object.keys(joints)) {
-    const p = joints[key];
-    coachCtx.beginPath();
-    coachCtx.arc(p.x * w, p.y * h, key === "head" ? 15 : 6, 0, Math.PI * 2);
-    coachCtx.fill();
-  }
-}
-
-function updatePaceReadout() {
-  const el = document.getElementById("paceReadout");
-  if (sessionStage !== "together") { el.textContent = ""; return; }
-  const diff = coachRepCount - repCount;
-  el.textContent = `Coach ${coachRepCount} · You ${repCount}` + (diff >= 2 ? " — catch up!" : "");
-  el.style.color = diff >= 2 ? "var(--warn)" : "var(--muted)";
-}
-
-function setControlsEnabled(enabled) {
-  document.getElementById("resetBtn").disabled = !enabled;
-  document.getElementById("realignBtn").disabled = !enabled;
-}
-
-// Drives the coach panel every frame, independent of the camera. In "preview"
-// it counts to 3 demo reps then freezes and surfaces the CTA overlay. In
-// "together" it loops indefinitely as a live pacer alongside the user.
-function coachTick(ts) {
-  if (coachLastTs == null) coachLastTs = ts;
-  const dt = ts - coachLastTs;
-  coachLastTs = ts;
-  if (!coachPaused) coachElapsedBase += dt;
-
-  const cfg = EXERCISES[currentExercise];
-  const { joints, key, cycleMs } = getCoachFrame(cfg, coachElapsedBase);
-  const completedCycles = Math.floor(coachElapsedBase / cycleMs);
-
-  if (sessionStage === "preview") {
-    coachRepCount = Math.min(completedCycles, 3);
-    document.getElementById("coachRepTag").textContent = `DEMO ${coachRepCount}/3`;
-    if (completedCycles >= 3 && !demoShownOverlay) {
-      demoShownOverlay = true;
-      coachPaused = true;
-      sessionStage = "ready";
-      document.getElementById("ctaOverlay").classList.add("show");
-    }
-  } else if (sessionStage === "together") {
-    coachRepCount = completedCycles;
-    document.getElementById("coachRepTag").textContent = `COACH · ${coachRepCount} REPS`;
-    updatePaceReadout();
-  }
-
-  drawCoach(joints);
-  document.getElementById("coachPhaseTag").textContent = coachPhaseLabel(cfg, key);
-
-  requestAnimationFrame(coachTick);
-}
-
-function resetCoach() {
-  coachElapsedBase = 0;
-  coachLastTs = null;
-  coachPaused = false;
-  coachRepCount = 0;
-  demoShownOverlay = false;
-  document.getElementById("ctaOverlay").classList.remove("show");
-  document.getElementById("coachRepTag").textContent = "DEMO 0/3";
-}
-
 function addStallRow() {
   const log = document.getElementById("log");
   const row = document.createElement("div");
   row.className = "log-row flag";
   row.innerHTML = `<span>STALL</span><span>paused mid-rep — redo</span>`;
   log.appendChild(row);
+}
+
+function setControlsEnabled(enabled) {
+  document.getElementById("resetBtn").disabled = !enabled;
+  document.getElementById("realignBtn").disabled = !enabled;
+  document.getElementById("endBtn").disabled = !enabled;
 }
 
 // ============================================================
@@ -668,12 +504,13 @@ function draw() {
     const pose = poses[0];
     if (appMode === "align") {
       const align = evaluateAlignment(pose);
-      drawGuide(align);
+      drawSilhouetteGuide(align);
       drawSkeleton(pose, null); // neutral color while aligning
       updateAlignBanner(align);
     } else {
       const result = evaluateExercise(pose);
       drawSkeleton(pose, result);
+      drawGuidanceArrow(result);
     }
   } else {
     updateDiagnostics(null, {});
@@ -690,6 +527,13 @@ function evaluateAlignment(pose) {
   const cfg = EXERCISES[currentExercise];
   const { side, diag } = pickSideAndResolve(pose, cfg.jointRoles);
   updateDiagnostics(pose, diag);
+
+  // Debug aid: show the live joint angle even before tracking officially starts, so
+  // it's obvious whether the model is responding to your movement at all (numbers
+  // changing as you move) versus a framing/alignment problem specifically.
+  const [a, b, c] = cfg.angleJoints;
+  const debugAngle = angleBetween(side[a], side[b], side[c]);
+  document.getElementById("angleVal").textContent = debugAngle != null ? Math.round(debugAngle) + "° (debug)" : "--°";
 
   const roles = Object.keys(cfg.jointRoles);
   const tracked = {};
@@ -737,28 +581,68 @@ function startTracking() {
   appMode = "tracking";
   phase = "standby";
   angleHistory = [];
+  repStartTime = null;
+  arrowFlashUntil = 0;
   document.getElementById("alertBar").classList.remove("show");
 }
 
-function drawGuide(align) {
+// ============================================================
+// Alignment "shadow" — a translucent humanoid silhouette the user steps into,
+// in place of the old bounding-box + dots. It's built from the same adaptive
+// framing math (cfg.frame fractions), sized to the mid-point of the acceptable
+// range and centered in the stage, so it represents roughly where and how big
+// the person should appear — not a rigid pixel target. Per-joint dots still
+// overlay it live so you can see exactly which joint isn't tracked yet.
+// ============================================================
+function drawSilhouetteGuide(align) {
+  const cfg = EXERCISES[currentExercise];
+  const sil = cfg.silhouette;
+  const targetHeightFrac = (cfg.frame.minHeightFrac + cfg.frame.maxHeightFrac) / 2;
+  const bodyH = height * targetHeightFrac;
+  const cx = width * 0.5;
+  const topY = height * 0.5 - bodyH * 0.42; // roughly center the figure vertically
+
+  const tone = align.allAligned ? color(198, 255, 61, align.allAligned ? 150 : 90) : color(255, 255, 255, 70);
   push();
-  translate(width, 0);
-  scale(-1, 1);
+  noStroke();
+  fill(tone);
 
-  // framing box — reflects the actual detected body extent, not a fixed target position,
-  // so it tracks the person wherever they stand and at whatever distance
-  if (align.bbox) {
-    const pad = 24;
-    noFill();
-    strokeWeight(3);
-    stroke(align.allAligned ? color(198, 255, 61, 220) : color(255, 138, 61, 200));
-    rect(align.bbox.minX - pad, align.bbox.minY - pad,
-         (align.bbox.maxX - align.bbox.minX) + pad * 2,
-         (align.bbox.maxY - align.bbox.minY) + pad * 2, 8);
+  const headR = bodyH * 0.07;
+  const headCx = cx, headCy = topY + headR;
+  circle(headCx, headCy, headR * 2);
+
+  const neckY = topY + bodyH * sil.neckY;
+  const hipY = topY + bodyH * sil.hipY;
+  const shoulderHalfW = bodyH * sil.shoulderHalfW;
+  const hipHalfW = bodyH * sil.hipHalfW;
+
+  beginShape();
+  vertex(cx - shoulderHalfW, neckY);
+  vertex(cx + shoulderHalfW, neckY);
+  vertex(cx + hipHalfW, hipY);
+  vertex(cx - hipHalfW, hipY);
+  endShape(CLOSE);
+
+  if (cfg.silhouette.legHalfW) {
+    // squat: simple two-leg silhouette down to near the bottom of frame
+    const ankleY = topY + bodyH * 0.98;
+    const legW = bodyH * cfg.silhouette.legHalfW;
+    rectMode(CORNER);
+    rect(cx - hipHalfW, hipY, legW, ankleY - hipY, 4);
+    rect(cx + hipHalfW - legW, hipY, legW, ankleY - hipY, 4);
+  } else {
+    // upper-body exercises: simple arm hints, one held slightly away from the
+    // body on the working side as a loose "this is the arm that moves" cue
+    const armW = bodyH * 0.055;
+    const armLen = bodyH * 0.3;
+    rectMode(CORNER);
+    rect(cx - shoulderHalfW - armW * 0.3, neckY, armW, armLen, 4);
+    rect(cx + shoulderHalfW - armW * 0.7, neckY, armW, armLen, 4);
   }
+  pop();
 
-  // per-joint dots at their live detected position, colored by tracked status —
-  // shows exactly which joint isn't visible yet, wherever the person is standing
+  // live per-joint dots at their detected position, colored by tracked status
+  push();
   for (const role of Object.keys(align.tracked)) {
     const p = align.side[role];
     if (!p) continue;
@@ -818,6 +702,57 @@ function drawSkeleton(pose, result) {
 }
 
 // ============================================================
+// Directional-arrow rep guidance — replaces the coach avatar. Attaches to the
+// exercise's configured joint (cfg.guide.role) and points the direction that
+// joint still needs to move: contractDir while working toward the target angle,
+// extendDir on the way back out. At each threshold crossing (peak contraction,
+// full extension/rep complete) it flashes a green checkmark briefly instead.
+// ============================================================
+function drawGuidanceArrow(result) {
+  if (!result || result.missing) return;
+  const cfg = EXERCISES[currentExercise];
+  const side = result.side;
+  const joint = side && side[cfg.guide.role];
+  if (!joint) return;
+
+  const flashing = Date.now() < arrowFlashUntil;
+  const dirKey = (phase === "down" || phase === "ascending") ? "extendDir" : "contractDir";
+  const dir = cfg.guide[dirKey]; // "up" | "down"
+  const sign = dir === "up" ? -1 : 1;
+
+  push();
+  translate(width, 0);
+  scale(-1, 1);
+  translate(joint.x + 46, joint.y); // offset to the side so it doesn't sit on top of the joint
+
+  if (flashing) {
+    noStroke();
+    fill(198, 255, 61, 230);
+    circle(0, 0, 34);
+    // mirrored context flips horizontally, not vertically, so text glyphs stay upright —
+    // but a canvas checkmark drawn as two strokes is simpler than fighting text mirroring
+    stroke(14, 17, 18);
+    strokeWeight(3);
+    strokeCap(ROUND);
+    line(-8, 0, -2, 7);
+    line(-2, 7, 10, -8);
+  } else {
+    const len = 26;
+    stroke(255, 138, 61, 230);
+    strokeWeight(5);
+    strokeCap(ROUND);
+    line(0, -sign * len * 0.6, 0, sign * len * 0.6);
+    noStroke();
+    fill(255, 138, 61, 230);
+    // arrowhead pointing in travel direction
+    const hx = 0, hy = sign * len * 0.6;
+    const hs = 9;
+    triangle(hx - hs, hy - sign * hs, hx + hs, hy - sign * hs, hx, hy + sign * hs * 0.6);
+  }
+  pop();
+}
+
+// ============================================================
 // Generic rep engine — driven by the active exercise config
 // ============================================================
 function evaluateExercise(pose) {
@@ -829,20 +764,20 @@ function evaluateExercise(pose) {
   const missing = cfg.angleJoints.some((r) => !side[r]) || Object.keys(cfg.jointRoles).some((r) => !side[r]);
   if (missing) {
     setPhaseChip("NO LOCK", "muted");
-    return { flagged: false, missing: true };
+    return { flagged: false, missing: true, side };
   }
 
   const [a, b, c] = cfg.angleJoints;
   const rawAngle = angleBetween(side[a], side[b], side[c]);
   const angle = smoothedAngle(rawAngle);
-  if (angle == null) return { flagged: false, missing: true };
+  if (angle == null) return { flagged: false, missing: true, side };
 
   document.getElementById("angleVal").textContent = Math.round(angle) + "°";
 
   const check = cfg.checkFn ? cfg.checkFn(side, angle) : { flagged: false, ratio: 0, alertMsg: "", flagLabel: "" };
 
   // ---- "keep moving" detection: flag genuine mid-rep stillness and make them redo the rep ----
-  if (sessionStage === "together") {
+  if (workoutActive) {
     if (lastAngleForStall == null || Math.abs(angle - lastAngleForStall) >= STALL_DELTA_DEG) {
       lastAngleForStall = angle;
       lastMoveTime = Date.now();
@@ -854,9 +789,10 @@ function evaluateExercise(pose) {
       phase = "up";
       lastGoodDepth = false;
       angleHistory = [];
+      repStartTime = null;
       lastMoveTime = Date.now();
       lastAngleForStall = null;
-      return { flagged: true, missing: false };
+      return { flagged: true, missing: false, side };
     }
   }
 
@@ -864,6 +800,7 @@ function evaluateExercise(pose) {
   if (phase === "standby" || phase === "up") {
     if (angle < cfg.extendThreshold - 15) {
       phase = "descending";
+      repStartTime = Date.now();
     } else {
       setPhaseChip(cfg.phaseLabels.extended, "good");
     }
@@ -873,6 +810,7 @@ function evaluateExercise(pose) {
     if (angle <= cfg.contractThreshold) {
       phase = "down";
       lastGoodDepth = true;
+      arrowFlashUntil = Date.now() + ARROW_FLASH_MS;
     }
   }
   if (phase === "down") {
@@ -887,17 +825,16 @@ function evaluateExercise(pose) {
       completeRep(lastGoodDepth, check);
       phase = "up";
       lastGoodDepth = false;
+      arrowFlashUntil = Date.now() + ARROW_FLASH_MS;
     }
   }
 
   const activeCheck = check.flagged && phase !== "up" && phase !== "standby";
   if (activeCheck) {
     showAlert(check.alertMsg, "warn");
-  } else {
-    clearAlertSoon();
   }
 
-  return { flagged: activeCheck, missing: false };
+  return { flagged: activeCheck, missing: false, side };
 }
 
 function completeRep(depthOk, check) {
@@ -906,6 +843,9 @@ function completeRep(depthOk, check) {
   const flags = [];
   if (!depthOk) flags.push("partial range");
   if (check.flagged && check.flagLabel) flags.push(check.flagLabel);
+  const durationMs = repStartTime ? Date.now() - repStartTime : null;
+  sessionReps.push({ n: repCount, flags, durationMs, t: Date.now() });
+  repStartTime = null;
   addLogRow(repCount, flags);
 }
 
@@ -930,7 +870,6 @@ function showAlert(msg, tone) {
   clearTimeout(alertTimeout);
   alertTimeout = setTimeout(() => bar.classList.remove("show"), 900);
 }
-function clearAlertSoon() {}
 
 // ============================================================
 // Diagnostics panel — shows exactly which joints are tracked/held/lost
@@ -950,6 +889,141 @@ function updateDiagnostics(pose, diag) {
 }
 
 // ============================================================
+// Post-workout analytics — session summary + localStorage history.
+// Stored entirely on-device (no backend), capped at 50 sessions, oldest
+// dropped first. This mirrors the same device-local pattern already used
+// elsewhere (history capped, no server round-trip) rather than a new one.
+// ============================================================
+const HISTORY_KEY = "form01_workout_history_v1";
+const HISTORY_CAP = 50;
+
+function buildSessionSummary() {
+  const cfg = EXERCISES[currentExercise];
+  const clean = sessionReps.filter((r) => r.flags.length === 0).length;
+  const flagged = sessionReps.length - clean;
+  const durations = sessionReps.map((r) => r.durationMs).filter((d) => d != null && d > 0);
+  const avgTempoMs = durations.length ? Math.round(avg(durations)) : null;
+  const flagCounts = {};
+  for (const r of sessionReps) for (const f of r.flags) flagCounts[f] = (flagCounts[f] || 0) + 1;
+  const topFlag = Object.keys(flagCounts).sort((a, b) => flagCounts[b] - flagCounts[a])[0] || null;
+  return {
+    exercise: currentExercise,
+    exerciseLabel: cfg.label,
+    t: Date.now(),
+    totalReps: sessionReps.length,
+    cleanReps: clean,
+    flaggedReps: flagged,
+    cleanPct: sessionReps.length ? Math.round((clean / sessionReps.length) * 100) : 0,
+    avgTempoMs,
+    topFlag,
+    durationMs: workoutStartTime ? Date.now() - workoutStartTime : null,
+  };
+}
+
+function loadHistory() {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveSessionToHistory(summary) {
+  const hist = loadHistory();
+  hist.unshift(summary);
+  while (hist.length > HISTORY_CAP) hist.pop();
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(hist));
+  } catch (e) {
+    // storage full or unavailable — summary still shows for this session, just won't persist
+  }
+  return hist;
+}
+
+function fmtTempo(ms) {
+  if (ms == null) return "—";
+  return (ms / 1000).toFixed(1) + "s";
+}
+function fmtDate(t) {
+  const d = new Date(t);
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " · " +
+    d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+function renderHistory() {
+  const hist = loadHistory();
+  const list = document.getElementById("historyList");
+  list.innerHTML = "";
+  if (!hist.length) {
+    list.innerHTML = `<div class="hist-empty">No workouts logged yet — finish one and it'll show up here.</div>`;
+    return;
+  }
+  for (const s of hist) {
+    const row = document.createElement("div");
+    row.className = "hist-row";
+    const pctColor = s.cleanPct >= 80 ? "var(--good)" : s.cleanPct >= 50 ? "var(--warn)" : "var(--bad)";
+    row.innerHTML = `
+      <div>
+        <div class="hist-main">${s.exerciseLabel} — ${s.totalReps} rep${s.totalReps === 1 ? "" : "s"}</div>
+        <div class="hist-sub">${fmtDate(s.t)} · avg ${fmtTempo(s.avgTempoMs)}/rep${s.topFlag ? " · " + s.topFlag : ""}</div>
+      </div>
+      <div class="hist-pct" style="color:${pctColor}">${s.cleanPct}%</div>
+    `;
+    list.appendChild(row);
+  }
+}
+
+function showSummaryOverlay(summary, prevSession) {
+  document.getElementById("summarySub").textContent =
+    summary.totalReps === 0
+      ? "No completed reps this session."
+      : `${summary.exerciseLabel} · ${summary.totalReps} reps in ${summary.durationMs ? Math.round(summary.durationMs / 1000) : 0}s`;
+
+  let trendLine = "";
+  if (prevSession && prevSession.exercise === summary.exercise) {
+    const diff = summary.cleanPct - prevSession.cleanPct;
+    if (diff > 0) trendLine = `Clean-rep rate up ${diff}pt vs your last ${summary.exerciseLabel.toLowerCase()} session.`;
+    else if (diff < 0) trendLine = `Clean-rep rate down ${Math.abs(diff)}pt vs your last ${summary.exerciseLabel.toLowerCase()} session.`;
+    else trendLine = `Same clean-rep rate as your last ${summary.exerciseLabel.toLowerCase()} session.`;
+  }
+
+  const stats = document.getElementById("summaryStats");
+  stats.innerHTML = `
+    <div class="stat-box"><div class="n">${summary.totalReps}</div><div class="l">Total reps</div></div>
+    <div class="stat-box"><div class="n">${summary.cleanPct}%</div><div class="l">Clean form</div></div>
+    <div class="stat-box"><div class="n">${fmtTempo(summary.avgTempoMs)}</div><div class="l">Avg tempo / rep</div></div>
+    <div class="stat-box"><div class="n">${summary.flaggedReps}</div><div class="l">Flagged reps</div></div>
+  `;
+  if (trendLine) {
+    const t = document.createElement("div");
+    t.className = "cta-sub";
+    t.style.marginTop = "4px";
+    t.textContent = trendLine;
+    stats.after(t);
+  }
+
+  document.getElementById("summaryOverlay").classList.add("show");
+}
+
+function endWorkout() {
+  if (!workoutActive) return;
+  const hist = loadHistory();
+  const prevSession = hist.find((h) => h.exercise === currentExercise) || null;
+  const summary = buildSessionSummary();
+  saveSessionToHistory(summary);
+  renderHistory();
+  showSummaryOverlay(summary, prevSession);
+
+  workoutActive = false;
+  appMode = "align";
+  alignStartTime = null;
+  noLoop();
+  setControlsEnabled(false);
+  document.getElementById("alertBar").classList.remove("show");
+}
+
+// ============================================================
 // Exercise switching + UI wiring
 // ============================================================
 function renderTabs() {
@@ -965,6 +1039,7 @@ function renderTabs() {
 }
 
 function switchExercise(key) {
+  if (workoutActive) endWorkout();
   currentExercise = key;
   const cfg = EXERCISES[key];
   repCount = 0;
@@ -975,12 +1050,12 @@ function switchExercise(key) {
   lastKnownKp = {};
   resetAllFilters();
   currentFilterSide = null;
-  sessionStage = "preview";
+  sessionReps = [];
+  repStartTime = null;
+  arrowFlashUntil = 0;
   lastMoveTime = Date.now();
   lastAngleForStall = null;
-  resetCoach();
   setControlsEnabled(false);
-  document.getElementById("paceReadout").textContent = "";
   document.getElementById("repCount").textContent = "0";
   document.getElementById("log").innerHTML = "";
   document.getElementById("angleLab").textContent = cfg.angleLabel;
@@ -989,7 +1064,7 @@ function switchExercise(key) {
   document.getElementById("rulesTitle").textContent = "Technique rules — " + cfg.label.toLowerCase();
   document.getElementById("footNote").textContent =
     "Runs fully in-browser — pose detection happens on your device, no video is uploaded anywhere. " + cfg.footNote +
-    " If the camera doesn't start here in preview, download the file and open it directly — camera permissions can be blocked inside embedded previews.";
+    " Workout history is saved locally in this browser only. If the camera doesn't start here in preview, download the file and open it directly — camera permissions can be blocked inside embedded previews.";
 
   const grid = document.getElementById("rulesGrid");
   grid.innerHTML = "";
@@ -1001,26 +1076,72 @@ function switchExercise(key) {
   }
   setPhaseChip("ALIGN 0/" + Object.keys(cfg.jointRoles).length, "muted");
   document.getElementById("alertBar").classList.remove("show");
+  document.getElementById("summaryOverlay").classList.remove("show");
+  document.getElementById("startOverlay").classList.add("show");
   updateDiagnostics(null, {});
   renderTabs();
 }
 
 function gotPoses(results) {
   poses = results;
+  if (results.length > 0 && firstPoseAt == null) firstPoseAt = Date.now();
 }
 
 async function startCamera() {
-  video = createCapture(VIDEO, () => {
-    video.size(480, 640);
-    video.hide();
-    loop();
-  });
+  // p5's createCapture doesn't reliably surface getUserMedia failures back to us —
+  // if the browser blocks/denies the camera (very common inside embedded/sandboxed
+  // previews) it just does nothing, with zero feedback. Check permission state
+  // up front where the browser supports it, so we can show something useful
+  // instead of a silently frozen screen.
+  if (navigator.permissions && navigator.permissions.query) {
+    try {
+      const status = await navigator.permissions.query({ name: "camera" });
+      if (status.state === "denied") {
+        showCameraError("Camera access is blocked for this page. Check your browser's site permissions and reload.");
+        return;
+      }
+    } catch (e) {
+      // permissions API for 'camera' isn't supported in every browser — not fatal, just skip the pre-check
+    }
+  }
+
+  video = createCapture(
+    { video: { facingMode: "user" }, audio: false },
+    () => {
+      video.size(480, 640);
+      video.hide();
+      loop();
+      armCameraWatchdog();
+    }
+  );
+  if (video && video.elt) {
+    video.elt.addEventListener("error", () => {
+      showCameraError("Camera stream error — try reloading, or open this file directly instead of in a preview.");
+    });
+  }
+}
+
+// If we never receive a single detected pose within a few seconds of starting,
+// something's wrong upstream of the tracking logic itself (permissions, camera
+// in use by another app/tab, or the ml5 model failing to load) — surface that
+// plainly instead of leaving the screen looking frozen with no explanation.
+function armCameraWatchdog() {
+  setTimeout(() => {
+    if (workoutActive && firstPoseAt == null) {
+      showCameraError("No camera frames detected yet. Check that camera permission was granted, close other apps/tabs using the camera, and confirm MODEL: READY is showing at the top. If you're viewing this in an embedded preview, download the file and open it directly.");
+    }
+  }, 6000);
+}
+
+function showCameraError(msg) {
+  const bar = document.getElementById("alertBar");
+  bar.textContent = msg;
+  bar.className = "alert-bar show bad";
+  // this one should stay up until the user acts on it, not auto-clear like a technique alert
+  clearTimeout(alertTimeout);
 }
 
 window.addEventListener("load", () => {
-  coachCanvas = document.getElementById("coachCanvas");
-  coachCtx = coachCanvas.getContext("2d");
-
   // modelType matters here: ml5's MoveNet default is MULTIPOSE_LIGHTNING, which spends
   // its compute budget tracking *multiple* people even though gotPoses() only ever reads
   // poses[0]. SINGLEPOSE_THUNDER is calibrated specifically for one person and trades a
@@ -1036,34 +1157,37 @@ window.addEventListener("load", () => {
     }
   });
 
-  document.getElementById("startTogetherBtn").addEventListener("click", async () => {
-    document.getElementById("ctaOverlay").classList.remove("show");
-    sessionStage = "together";
-    coachPaused = false;
-    coachElapsedBase = 0;
-    coachLastTs = null;
+  document.getElementById("startBtn").addEventListener("click", async () => {
+    document.getElementById("startOverlay").classList.remove("show");
+    workoutActive = true;
+    workoutStartTime = Date.now();
+    sessionReps = [];
+    firstPoseAt = null;
+    appMode = "align";
+    alignStartTime = null;
     setControlsEnabled(true);
 
     if (!video) {
-      // First time starting: request the camera, then start detection once the
-      // model is ready (it may still be loading — detectStart is deferred via
-      // pendingDetectStart in that case, and fires as soon as MODEL: READY hits).
       await startCamera();
       if (modelReady) {
         bodyPose.detectStart(video.elt, gotPoses);
       } else {
         pendingDetectStart = true;
       }
+    } else {
+      loop();
+      armCameraWatchdog();
     }
-    // If the camera is already running (e.g. switched exercises mid-session),
-    // just resuming sessionStage + the alignment gate (already "align") is enough.
   });
 
   document.getElementById("resetBtn").addEventListener("click", () => {
     repCount = 0;
+    sessionReps = [];
+    workoutStartTime = Date.now();
     document.getElementById("repCount").textContent = "0";
     document.getElementById("log").innerHTML = "";
     phase = "standby";
+    repStartTime = null;
   });
 
   document.getElementById("realignBtn").addEventListener("click", () => {
@@ -1074,9 +1198,22 @@ window.addEventListener("load", () => {
     document.getElementById("alertBar").classList.remove("show");
   });
 
+  document.getElementById("endBtn").addEventListener("click", endWorkout);
+
+  document.getElementById("summaryCloseBtn").addEventListener("click", () => {
+    document.getElementById("summaryOverlay").classList.remove("show");
+    document.getElementById("startOverlay").classList.add("show");
+  });
+
+  document.getElementById("clearHistoryBtn").addEventListener("click", () => {
+    if (!confirm("Clear all saved workout history on this device?")) return;
+    localStorage.removeItem(HISTORY_KEY);
+    renderHistory();
+  });
+
   setControlsEnabled(false);
   switchExercise(currentExercise);
-  requestAnimationFrame(coachTick);
+  renderHistory();
 });
 </script>
 </body>
