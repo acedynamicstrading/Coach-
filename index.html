@@ -95,7 +95,7 @@
 
     <div class="start-overlay" id="startOverlay">
       <div class="mark">FORM<span>/01</span></div>
-      <p id="startCopy">Stand where your full body is visible. A body outline will show you exactly where and how to position yourself — fit into it and it turns green.</p>
+      <p id="startCopy">Stand where your full body is visible. Your outline traces you live — yellow while you're getting into position, green once you're framed correctly.</p>
       <button class="primary" id="startBtn" style="flex:none;padding:12px 28px;">Start camera</button>
     </div>
   </div>
@@ -118,10 +118,11 @@
 
   <p class="note">
     Runs fully in-browser on MediaPipe's BlazePose (Heavy model, GPU-accelerated) — no video ever leaves your device.
-    The first load downloads the model (a few MB); after that it's cached and starts instantly. Floor exercises like
-    push-ups work best with the phone propped low and angled to see your whole body side-on, not held in front of you
-    like the standing exercises. If the camera doesn't start in an embedded preview, download this file and open it
-    directly, or serve it from GitHub Pages / Cloudflare Pages.
+    Your outline is traced live from your own detected joints — it adapts to your height and distance automatically,
+    so there's no fixed spot you need to stand on. It shows yellow until your framing is right, then holds green
+    briefly before the exercise starts. Floor exercises like push-ups work best with the phone propped low and
+    angled to see your whole body side-on. If the camera doesn't start in an embedded preview, download this file
+    and open it directly, or serve it from GitHub Pages / Cloudflare Pages.
   </p>
 </div>
 
@@ -135,60 +136,62 @@ const L = {
 };
 
 // Every exercise defines:
-//  - contactPoints: where on the floor the body touches down (role: "foot" or "hand"),
-//    used both to draw the print markers and to gate alignment
-//  - outline: "standing" or "plank" — which body-outline shape to draw as the fit-into guide
+//  - alignLandmarks: which joints must be visible to gate alignment; also used to
+//    measure the body's bounding-box diagonal for the adaptive framing check
+//  - minDiagFrac / maxDiagFrac: acceptable body-diagonal size as a fraction of the frame
+//    diagonal — NOT fixed pixel positions, so this adapts to any height or camera distance
 //  - type: "angle" (rep-counted via a joint angle) or "footwork" (rep-counted via a step sequence)
 const EXERCISES = {
   squat: {
-    label: "SQUAT", sub: "Squat — depth & technique monitor", type: "angle", outline: "standing",
+    label: "SQUAT", sub: "Squat — depth & technique monitor", type: "angle",
     left: [L.L_HIP, L.L_KNEE, L.L_ANKLE], right: [L.R_HIP, L.R_KNEE, L.R_ANKLE],
     angleLabel: "Knee angle", depthMax: 100, lockoutMin: 165,
-    contactPoints: [
-      { role: "foot", xFrac: 0.36, yFrac: 0.84 },
-      { role: "foot", xFrac: 0.64, yFrac: 0.84 }
-    ],
+    // landmarks required for the alignment gate, and the acceptable body-diagonal size range —
+    // fractions of the frame diagonal, NOT fixed pixel positions, so this works at any height/distance
+    alignLandmarks: [L.L_SHOULDER, L.R_SHOULDER, L.L_HIP, L.R_HIP, L.L_KNEE, L.R_KNEE, L.L_ANKLE, L.R_ANKLE],
+    minDiagFrac: 0.55, maxDiagFrac: 1.05,
+    startCopy: "Stand where your full body is visible, feet included. Your outline will glow yellow, then green once you're framed correctly.",
     rules: [["Depth target","≤ 100°"],["Lockout target","≥ 165°"],["Stance","shoulder-width"],["Torso","chest up"]]
   },
   curl: {
-    label: "BICEP CURL", sub: "Bicep curl — rep & form monitor", type: "angle", outline: "standing",
+    label: "BICEP CURL", sub: "Bicep curl — rep & form monitor", type: "angle",
     left: [L.L_SHOULDER, L.L_ELBOW, L.L_WRIST], right: [L.R_SHOULDER, L.R_ELBOW, L.R_WRIST],
     angleLabel: "Elbow angle", depthMax: 50, lockoutMin: 160,
-    contactPoints: [
-      { role: "foot", xFrac: 0.42, yFrac: 0.84 },
-      { role: "foot", xFrac: 0.58, yFrac: 0.84 }
-    ],
+    // curl only needs the upper body — no reason to require feet in frame for this one
+    alignLandmarks: [L.L_SHOULDER, L.R_SHOULDER, L.L_ELBOW, L.R_ELBOW, L.L_WRIST, L.R_WRIST, L.L_HIP, L.R_HIP],
+    minDiagFrac: 0.28, maxDiagFrac: 0.85,
+    startCopy: "Frame your shoulders down to your hips — full body isn't needed for this one. Outline turns green once you're framed correctly.",
     rules: [["Contraction","≤ 50°"],["Extension","≥ 160°"],["Elbow","pinned to side"],["Body swing","minimal"]]
   },
   jack: {
-    label: "JUMPING JACK", sub: "Jumping jack — footwork monitor", type: "footwork", outline: "standing",
-    contactPoints: [
-      { role: "foot", xFrac: 0.47, yFrac: 0.85 },
-      { role: "foot", xFrac: 0.53, yFrac: 0.85 }
-    ],
+    label: "JUMPING JACK", sub: "Jumping jack — footwork monitor", type: "footwork",
+    alignLandmarks: [L.L_SHOULDER, L.R_SHOULDER, L.L_HIP, L.R_HIP, L.L_KNEE, L.R_KNEE, L.L_ANKLE, L.R_ANKLE],
+    minDiagFrac: 0.55, maxDiagFrac: 1.05,
+    startCopy: "Stand where your full body is visible, arms included. Outline turns green once you're framed correctly.",
+    // ankle-to-ankle distance measured relative to the person's own shoulder width, not screen
+    // position — so "apart" and "together" work the same whether you're close or far from camera
     steps: [
-      { name: "apart", feet: [{ xFrac:0.20, yFrac:0.82 }, { xFrac:0.80, yFrac:0.82 }] },
-      { name: "together", feet: [{ xFrac:0.47, yFrac:0.85 }, { xFrac:0.53, yFrac:0.85 }] }
+      { name: "apart", minSpreadRatio: 1.3 },
+      { name: "together", maxSpreadRatio: 0.7 }
     ],
     rules: [["Pattern","feet apart / together"],["Rhythm","controlled"],["Landing","soft knees"],["Tracking","both feet"]]
   },
   pushup: {
-    label: "PUSH-UP", sub: "Push-up — rep & form monitor", type: "angle", outline: "plank",
+    label: "PUSH-UP", sub: "Push-up — rep & form monitor", type: "angle",
     left: [L.L_SHOULDER, L.L_ELBOW, L.L_WRIST], right: [L.R_SHOULDER, L.R_ELBOW, L.R_WRIST],
     angleLabel: "Elbow angle", depthMax: 95, lockoutMin: 160,
-    contactPoints: [
-      { role: "hand", xFrac: 0.30, yFrac: 0.56 },
-      { role: "hand", xFrac: 0.70, yFrac: 0.56 },
-      { role: "foot", xFrac: 0.42, yFrac: 0.93 },
-      { role: "foot", xFrac: 0.58, yFrac: 0.93 }
-    ],
+    alignLandmarks: [L.L_SHOULDER, L.R_SHOULDER, L.L_ELBOW, L.R_ELBOW, L.L_WRIST, L.R_WRIST, L.L_HIP, L.R_HIP, L.L_KNEE, L.R_KNEE, L.L_ANKLE, L.R_ANKLE],
+    minDiagFrac: 0.45, maxDiagFrac: 1.0,
+    startCopy: "Get low — prop your phone so your whole body, hands to feet, is visible side-on. Outline turns green once you're framed correctly.",
     rules: [["Depth target","≤ 95°"],["Lockout target","≥ 160°"],["Body line","straight, no sag"],["Camera","side-on, floor level"]]
   }
 };
 
-const HIT_RADIUS = 0.09;      // fraction of canvas width — how close a hand/foot must land to its marker
 const ALIGN_HOLD_MS = 800;
 const STEP_HOLD_MS = 120;
+const EDGE_MARGIN = 0.04;          // required clearance from frame edges, as a fraction of width/height
+const CENTER_BAND_X = [0.15, 0.85]; // acceptable horizontal center of the body bbox, as a fraction of width
+const CENTER_BAND_Y = [0.08, 0.92]; // acceptable vertical center, looser since standing exercises naturally sit low
 
 let currentExercise = "squat";
 let poseLandmarker = null;
@@ -214,7 +217,6 @@ let stepHoldStart = null;
 function toPx(lm) { return { x: lm.x * canvasW, y: lm.y * canvasH }; }
 function toDisplayPx(lm) { return { x: canvasW - lm.x * canvasW, y: lm.y * canvasH }; } // mirrored, for drawing/matching
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
-function avgPt(pts) { return { x: pts.reduce((s,p)=>s+p.x,0)/pts.length, y: pts.reduce((s,p)=>s+p.y,0)/pts.length }; }
 
 function angleBetween(a, b, c) {
   const ab = { x: a.x - b.x, y: a.y - b.y };
@@ -238,37 +240,6 @@ function pickSide(landmarks, cfg) {
   return score(l) >= score(r) ? l : r;
 }
 
-function detectedPointsForRole(landmarks, role) {
-  const idxPair = role === "hand" ? [L.L_WRIST, L.R_WRIST] : [L.L_ANKLE, L.R_ANKLE];
-  return idxPair
-    .map((i) => landmarks[i])
-    .filter((p) => p && (p.visibility == null || p.visibility > 0.4))
-    .map(toDisplayPx);
-}
-
-function groupByRole(points) {
-  const map = {};
-  points.forEach((p, i) => { (map[p.role] = map[p.role] || []).push(i); });
-  return map;
-}
-
-// greedy nearest assignment so it doesn't matter which physical hand/foot lands where
-function matchPointsToTargets(detected, targets) {
-  const radius = HIT_RADIUS * canvasW;
-  const hit = targets.map(() => false);
-  const used = new Set();
-  targets.forEach((t, ti) => {
-    let best = -1, bestD = Infinity;
-    detected.forEach((d, di) => {
-      if (used.has(di)) return;
-      const dd = dist(d, t);
-      if (dd < bestD) { bestD = dd; best = di; }
-    });
-    if (best >= 0 && bestD <= radius) { hit[ti] = true; used.add(best); }
-  });
-  return hit;
-}
-
 // ============================================================
 // canvas setup
 // ============================================================
@@ -282,93 +253,128 @@ function fitCanvas() {
 }
 
 // ============================================================
-// contact-point markers (footprints / handprints)
+// contact-point markers removed — alignment and outline now trace the person's actual
+// live joint positions instead of matching against fixed on-screen targets.
 // ============================================================
-function drawMarker(x, y, role, state) {
-  // state: "target" (pulsing outline), "hit" (solid green)
-  const w = canvasW * (role === "hand" ? 0.085 : 0.10);
-  const h = role === "hand" ? w * 1.15 : w * 1.7;
-  ctx.save();
-  ctx.translate(x, y);
-  const pulse = state === "target" ? 0.85 + 0.15 * Math.sin(Date.now() / 220) : 1;
-  ctx.scale(pulse, pulse);
 
-  ctx.beginPath();
-  ctx.ellipse(0, 0, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
-  if (state === "hit") {
-    ctx.fillStyle = "rgba(198,255,61,0.85)";
-    ctx.fill();
+// ============================================================
+// adaptive framing check — replaces fixed-fraction target matching. Uses the bounding
+// box of the person's OWN detected joints, sized relative to the frame diagonal, so it
+// works at any height or camera distance instead of assuming one fixed body scale.
+// ============================================================
+function evaluateFraming(landmarks, cfg) {
+  const pts = cfg.alignLandmarks.map((i) => vis(landmarks, i));
+  const allVisible = pts.every(Boolean);
+  let reason = null, bbox = null;
+
+  if (allVisible) {
+    const dpts = pts.map(toDisplayPx);
+    const xs = dpts.map((p) => p.x), ys = dpts.map((p) => p.y);
+    bbox = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+    const diag = Math.hypot(bbox.maxX - bbox.minX, bbox.maxY - bbox.minY);
+    const diagFrac = diag / Math.hypot(canvasW, canvasH);
+    const cx = (bbox.minX + bbox.maxX) / 2 / canvasW;
+    const cy = (bbox.minY + bbox.maxY) / 2 / canvasH;
+    const clipped =
+      bbox.minX < EDGE_MARGIN * canvasW || bbox.maxX > (1 - EDGE_MARGIN) * canvasW ||
+      bbox.minY < EDGE_MARGIN * canvasH || bbox.maxY > (1 - EDGE_MARGIN) * canvasH;
+
+    if (diagFrac < cfg.minDiagFrac) reason = "far";
+    else if (diagFrac > cfg.maxDiagFrac) reason = "close";
+    else if (cx < CENTER_BAND_X[0] || cx > CENTER_BAND_X[1] || cy < CENTER_BAND_Y[0] || cy > CENTER_BAND_Y[1]) reason = "center";
+    else if (clipped) reason = "clipped";
   } else {
-    ctx.strokeStyle = "rgba(255,138,61,0.9)";
-    ctx.lineWidth = 3;
-    ctx.stroke();
+    reason = "missing";
   }
-  ctx.restore();
+
+  return { allVisible, reason, bbox, aligned: allVisible && reason == null };
+}
+
+function alignReasonText(reason) {
+  switch (reason) {
+    case "missing": return "Move so your full body is visible";
+    case "far": return "Step closer to the camera";
+    case "close": return "Step back from the camera";
+    case "center": return "Move to the center of frame";
+    case "clipped": return "Move fully into frame";
+    default: return "Hold still — aligning…";
+  }
 }
 
 // ============================================================
-// full body outline — the shape the user has to fit into
+// live body outline — traced from the person's actual detected joints every frame,
+// so it always matches their real size and position. Yellow while framing isn't yet
+// correct, green once it is. Works for standing or plank orientation without special-
+// casing, because it's built from real anatomy (shoulder→hip direction) rather than
+// an assumed pose.
 // ============================================================
-function drawOutlineGuide(cfg, aligned) {
-  const fillTone = aligned ? "rgba(198,255,61,0.30)" : "rgba(237,238,240,0.14)";
-  const strokeTone = aligned ? "rgba(198,255,61,0.85)" : "rgba(138,144,153,0.55)";
+function drawLiveOutline(landmarks, aligned) {
+  const lS = vis(landmarks, L.L_SHOULDER), rS = vis(landmarks, L.R_SHOULDER);
+  if (!lS || !rS) return; // need at least shoulders to anchor anything
+
+  const shoulderL = toDisplayPx(lS), shoulderR = toDisplayPx(rS);
+  const shoulderMidX = (shoulderL.x + shoulderR.x) / 2, shoulderMidY = (shoulderL.y + shoulderR.y) / 2;
+  const shoulderW = dist(shoulderL, shoulderR) || 1;
+
+  const fillTone = aligned ? "rgba(198,255,61,0.22)" : "rgba(255,214,10,0.18)";
+  const strokeTone = aligned ? "rgba(198,255,61,0.9)" : "rgba(255,214,10,0.85)";
+
   ctx.save();
   ctx.fillStyle = fillTone;
   ctx.strokeStyle = strokeTone;
-  ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
 
-  if (cfg.outline === "plank") {
-    const hands = cfg.contactPoints.filter((p) => p.role === "hand").map((p) => ({ x: p.xFrac * canvasW, y: p.yFrac * canvasH }));
-    const feet = cfg.contactPoints.filter((p) => p.role === "foot").map((p) => ({ x: p.xFrac * canvasW, y: p.yFrac * canvasH }));
-    if (hands.length && feet.length) {
-      const handMid = avgPt(hands), footMid = avgPt(feet);
-      const dx = handMid.x - footMid.x, dy = handMid.y - footMid.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const headR = canvasW * 0.045;
-      const headCx = handMid.x + (dx / len) * headR * 1.6;
-      const headCy = handMid.y + (dy / len) * headR * 1.6;
+  const lH = vis(landmarks, L.L_HIP), rH = vis(landmarks, L.R_HIP);
+  let hipMidX = null, hipMidY = null;
+  if (lH && rH) {
+    const hipL = toDisplayPx(lH), hipR = toDisplayPx(rH);
+    hipMidX = (hipL.x + hipR.x) / 2; hipMidY = (hipL.y + hipR.y) / 2;
 
-      ctx.lineWidth = canvasW * 0.05;
-      ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(handMid.x, handMid.y); ctx.lineTo(footMid.x, footMid.y); ctx.stroke();
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(headCx, headCy, headR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      hands.forEach((h) => { ctx.beginPath(); ctx.moveTo(headCx, headCy); ctx.lineTo(h.x, h.y); ctx.lineWidth = canvasW * 0.02; ctx.lineCap = "round"; ctx.stroke(); ctx.lineWidth = 2; });
-    }
-  } else {
-    const feet = cfg.contactPoints.filter((p) => p.role === "foot").map((p) => ({ x: p.xFrac * canvasW, y: p.yFrac * canvasH }));
-    if (feet.length === 2) {
-      const midX = (feet[0].x + feet[1].x) / 2;
-      const footY = Math.min(feet[0].y, feet[1].y);
-      const bodyH = canvasH * 0.6;
-      const hipY = footY - bodyH * 0.02;
-      const shoulderY = footY - bodyH * 0.62;
-      const headR = bodyH * 0.075;
-      const headCy = shoulderY - headR * 1.3;
-      const shoulderHalfW = bodyH * 0.16;
-      const hipHalfW = bodyH * 0.12;
-
-      ctx.beginPath();
-      ctx.moveTo(midX - shoulderHalfW, shoulderY);
-      ctx.lineTo(midX + shoulderHalfW, shoulderY);
-      ctx.lineTo(midX + hipHalfW, hipY);
-      ctx.lineTo(midX - hipHalfW, hipY);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-
-      ctx.beginPath(); ctx.arc(midX, headCy, headR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-
-      feet.forEach((f) => {
-        ctx.lineWidth = canvasW * 0.035; ctx.lineCap = "round";
-        ctx.beginPath(); ctx.moveTo(midX + (f.x < midX ? -hipHalfW * 0.6 : hipHalfW * 0.6), hipY); ctx.lineTo(f.x, f.y); ctx.stroke();
-        ctx.lineWidth = 2;
-      });
-      [-1, 1].forEach((sign) => {
-        ctx.lineWidth = canvasW * 0.025; ctx.lineCap = "round";
-        ctx.beginPath(); ctx.moveTo(midX + sign * shoulderHalfW, shoulderY); ctx.lineTo(midX + sign * shoulderHalfW * 1.1, shoulderY + bodyH * 0.28); ctx.stroke();
-        ctx.lineWidth = 2;
-      });
-    }
+    // filled torso panel
+    ctx.beginPath();
+    ctx.moveTo(shoulderL.x, shoulderL.y);
+    ctx.lineTo(shoulderR.x, shoulderR.y);
+    ctx.lineTo(hipR.x, hipR.y);
+    ctx.lineTo(hipL.x, hipL.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = shoulderW * 0.06;
+    ctx.stroke();
   }
+
+  // limbs as thick rounded strokes, using whatever joints are currently visible
+  const limb = (i1, i2, i3, width) => {
+    const p1 = vis(landmarks, i1), p2 = vis(landmarks, i2);
+    if (!p1 || !p2) return;
+    const a = toDisplayPx(p1), b = toDisplayPx(p2);
+    ctx.lineWidth = width;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    const p3 = vis(landmarks, i3);
+    if (p3) {
+      const c = toDisplayPx(p3);
+      ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.stroke();
+    }
+  };
+  limb(L.L_SHOULDER, L.L_ELBOW, L.L_WRIST, shoulderW * 0.4);
+  limb(L.R_SHOULDER, L.R_ELBOW, L.R_WRIST, shoulderW * 0.4);
+  limb(L.L_HIP, L.L_KNEE, L.L_ANKLE, shoulderW * 0.48);
+  limb(L.R_HIP, L.R_KNEE, L.R_ANKLE, shoulderW * 0.48);
+
+  // head: anchored along the hip→shoulder direction so it lands correctly whether
+  // the person is standing upright or lying horizontal in a plank
+  const headR = shoulderW * 0.42;
+  let headCx = shoulderMidX, headCy = shoulderMidY - shoulderW * 0.9;
+  if (hipMidX != null) {
+    let dx = shoulderMidX - hipMidX, dy = shoulderMidY - hipMidY;
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len; dy /= len;
+    headCx = shoulderMidX + dx * headR * 2.4;
+    headCy = shoulderMidY + dy * headR * 2.4;
+  }
+  ctx.lineWidth = shoulderW * 0.06;
+  ctx.beginPath(); ctx.arc(headCx, headCy, headR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
   ctx.restore();
 }
 
@@ -402,30 +408,15 @@ function drawSkeleton(landmarks, tone) {
 }
 
 // ============================================================
-// alignment mode — fit hands/feet onto their markers; outline lights up once matched
+// alignment mode — hold a correctly-framed position; outline glows green once matched
 // ============================================================
 function runAlignment(landmarks) {
   const cfg = EXERCISES[currentExercise];
-  const groups = groupByRole(cfg.contactPoints);
-  const states = new Array(cfg.contactPoints.length).fill("target");
-  let allHit = true;
-  let totalDetected = 0;
-
-  Object.entries(groups).forEach(([role, idxs]) => {
-    const targets = idxs.map((i) => cfg.contactPoints[i]);
-    const targetPx = targets.map((t) => ({ x: t.xFrac * canvasW, y: t.yFrac * canvasH }));
-    const detected = detectedPointsForRole(landmarks, role);
-    totalDetected += Math.min(detected.length, idxs.length);
-    const hits = matchPointsToTargets(detected, targetPx);
-    hits.forEach((h, k) => { states[idxs[k]] = h ? "hit" : "target"; if (!h) allHit = false; });
-  });
-
-  const ready = allHit && totalDetected === cfg.contactPoints.length;
-  drawOutlineGuide(cfg, ready);
-  cfg.contactPoints.forEach((p, i) => drawMarker(p.xFrac * canvasW, p.yFrac * canvasH, p.role, states[i]));
+  const framing = evaluateFraming(landmarks, cfg);
+  drawLiveOutline(landmarks, framing.aligned);
 
   const now = Date.now();
-  if (ready) {
+  if (framing.aligned) {
     if (alignStartTime == null) alignStartTime = now;
     if (now - alignStartTime >= ALIGN_HOLD_MS) {
       appMode = "tracking";
@@ -439,9 +430,8 @@ function runAlignment(landmarks) {
   } else {
     alignStartTime = null;
   }
-  setPhaseChip(totalDetected < cfg.contactPoints.length ? "NOT VISIBLE" : "ALIGNING", "warn");
-  const missingRole = cfg.contactPoints.some((p) => p.role === "hand") && totalDetected < cfg.contactPoints.length ? "hands and feet" : "feet";
-  showAlert(totalDetected < cfg.contactPoints.length ? `Move so your ${missingRole} are visible` : "Fit into the outline", "warn");
+  setPhaseChip(framing.allVisible ? "ALIGNING" : "NOT VISIBLE", "warn");
+  showAlert(alignReasonText(framing.reason), "warn");
 }
 
 // ============================================================
@@ -449,8 +439,8 @@ function runAlignment(landmarks) {
 // ============================================================
 function runAngleExercise(landmarks) {
   const cfg = EXERCISES[currentExercise];
-  drawOutlineGuide(cfg, true);
-  cfg.contactPoints.forEach((p) => drawMarker(p.xFrac * canvasW, p.yFrac * canvasH, p.role, "hit"));
+  const framing = evaluateFraming(landmarks, cfg);
+  drawLiveOutline(landmarks, framing.aligned);
 
   const side = pickSide(landmarks, cfg);
   if (side.some((p) => !p)) { setPhaseChip("NO LOCK", "muted"); return; }
@@ -492,24 +482,31 @@ function completeRep(clean) {
 
 // ============================================================
 // footwork exercises (DDR-style — jumping jack)
+// foot spread is measured relative to the person's own shoulder width, not screen
+// position, so "apart" / "together" work the same at any distance from the camera
 // ============================================================
 function runFootworkExercise(landmarks) {
   const cfg = EXERCISES[currentExercise];
+  const framing = evaluateFraming(landmarks, cfg);
+  drawLiveOutline(landmarks, framing.aligned);
+
+  const lS = vis(landmarks, L.L_SHOULDER), rS = vis(landmarks, L.R_SHOULDER);
+  const lA = vis(landmarks, L.L_ANKLE), rA = vis(landmarks, L.R_ANKLE);
+  if (!lS || !rS || !lA || !rA) { setPhaseChip("NO LOCK", "muted"); return; }
+
+  const shoulderW = dist(toDisplayPx(lS), toDisplayPx(rS)) || 1;
+  const ankleDist = dist(toDisplayPx(lA), toDisplayPx(rA));
+  const spreadRatio = ankleDist / shoulderW;
+
   const step = cfg.steps[stepIndex];
-  const feetPts = [toDisplayPx(landmarks[L.L_ANKLE]), toDisplayPx(landmarks[L.R_ANKLE])];
-  const targets = step.feet.map((t) => ({ x: t.xFrac * canvasW, y: t.yFrac * canvasH }));
-  const hitFlags = matchPointsToTargets(feetPts, targets);
+  const hit = step.name === "apart" ? spreadRatio >= step.minSpreadRatio : spreadRatio <= step.maxSpreadRatio;
 
-  drawOutlineGuide(cfg, hitFlags.every(Boolean));
-  step.feet.forEach((t, i) => drawMarker(t.xFrac * canvasW, t.yFrac * canvasH, "foot", hitFlags[i] ? "hit" : "target"));
-  drawSkeleton(landmarks, hitFlags.every(Boolean) ? "rgba(198,255,61,0.9)" : "rgba(237,238,240,0.6)");
-
-  document.getElementById("angleVal").textContent = step.name.toUpperCase();
+  document.getElementById("angleVal").textContent = spreadRatio.toFixed(2) + "x";
   setPhaseChip(step.name === "apart" ? "STEP OUT" : "STEP IN", "warn");
+  drawSkeleton(landmarks, hit ? "rgba(198,255,61,0.9)" : "rgba(237,238,240,0.6)");
 
-  const allHit = hitFlags.every(Boolean);
   const now = Date.now();
-  if (allHit) {
+  if (hit) {
     if (stepHoldStart == null) stepHoldStart = now;
     if (now - stepHoldStart >= STEP_HOLD_MS) {
       const wasLastStep = stepIndex === cfg.steps.length - 1;
@@ -576,7 +573,7 @@ function renderTabs() {
 function renderRules() {
   const cfg = EXERCISES[currentExercise];
   document.getElementById("rulesTitle").textContent = "Technique rules — " + cfg.label.toLowerCase();
-  document.getElementById("angleLab").textContent = cfg.type === "angle" ? cfg.angleLabel : "Footwork";
+  document.getElementById("angleLab").textContent = cfg.type === "angle" ? cfg.angleLabel : "Foot spread";
   const grid = document.getElementById("rulesGrid");
   grid.innerHTML = "";
   cfg.rules.forEach(([k, v]) => {
@@ -585,9 +582,7 @@ function renderRules() {
     row.innerHTML = `<span>${k}</span><span class="ok">${v}</span>`;
     grid.appendChild(row);
   });
-  document.getElementById("startCopy").textContent = cfg.outline === "plank"
-    ? "Get low — line up your hands and feet on the prints and fit into the outline before starting."
-    : "Stand where your full body is visible. Fit into the outline on the footprints to begin.";
+  document.getElementById("startCopy").textContent = cfg.startCopy;
 }
 
 function switchExercise(key) {
