@@ -120,9 +120,11 @@
     Runs fully in-browser on MediaPipe's BlazePose (Heavy model, GPU-accelerated) — no video ever leaves your device.
     Your outline is traced live from your own detected joints — it adapts to your height and distance automatically,
     so there's no fixed spot you need to stand on. It shows yellow until your framing is right, then holds green
-    briefly before the exercise starts. Floor exercises like push-ups work best with the phone propped low and
-    angled to see your whole body side-on. If the camera doesn't start in an embedded preview, download this file
-    and open it directly, or serve it from GitHub Pages / Cloudflare Pages.
+    briefly before the exercise starts. Rep angles are measured from MediaPipe's real-world 3D landmarks (metric,
+    hip-centered) rather than flat screen coordinates, and lightly smoothed frame-to-frame to avoid jitter — the
+    same approach Google documents in their own pose-classification pipeline. Floor exercises like push-ups work
+    best with the phone propped low and angled to see your whole body side-on. If the camera doesn't start in an
+    embedded preview, download this file and open it directly, or serve it from GitHub Pages / Cloudflare Pages.
   </p>
 </div>
 
@@ -189,6 +191,10 @@ const EXERCISES = {
 
 const ALIGN_HOLD_MS = 800;
 const STEP_HOLD_MS = 120;
+// EMA smoothing factor for the angle/spread signal — matches Google's own documented practice
+// of smoothing the tracked signal before feeding a state machine, to prevent single-frame
+// jitter from causing phantom phase transitions. Higher = more responsive, lower = smoother.
+const EMA_ALPHA = 0.4;
 const EDGE_MARGIN = 0.04;          // required clearance from frame edges, as a fraction of width/height
 const CENTER_BAND_X = [0.15, 0.85]; // acceptable horizontal center of the body bbox, as a fraction of width
 const CENTER_BAND_Y = [0.08, 0.92]; // acceptable vertical center, looser since standing exercises naturally sit low
@@ -211,6 +217,9 @@ let repCount = 0;
 let stepIndex = 0;              // footwork-exercise state
 let stepHoldStart = null;
 
+let smoothedAngle = null;       // EMA-smoothed angle, reset whenever a fresh set starts
+let smoothedSpread = null;      // EMA-smoothed foot-spread ratio, same purpose
+
 // ============================================================
 // geometry helpers
 // ============================================================
@@ -219,14 +228,18 @@ function toDisplayPx(lm) { return { x: canvasW - lm.x * canvasW, y: lm.y * canva
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
 
 function angleBetween(a, b, c) {
-  const ab = { x: a.x - b.x, y: a.y - b.y };
-  const cb = { x: c.x - b.x, y: c.y - b.y };
-  const magAb = Math.hypot(ab.x, ab.y), magCb = Math.hypot(cb.x, cb.y);
+  // z defaults to 0 when absent, so this works unchanged for 2D pixel points (drawing/
+  // outline math) and also for 3D worldLandmarks points (meters) used for rep-counting angles
+  const ab = { x: a.x - b.x, y: a.y - b.y, z: (a.z || 0) - (b.z || 0) };
+  const cb = { x: c.x - b.x, y: c.y - b.y, z: (c.z || 0) - (b.z || 0) };
+  const magAb = Math.hypot(ab.x, ab.y, ab.z), magCb = Math.hypot(cb.x, cb.y, cb.z);
   if (magAb === 0 || magCb === 0) return null;
-  let cosv = (ab.x * cb.x + ab.y * cb.y) / (magAb * magCb);
+  let cosv = (ab.x * cb.x + ab.y * cb.y + ab.z * cb.z) / (magAb * magCb);
   cosv = Math.max(-1, Math.min(1, cosv));
   return (Math.acos(cosv) * 180) / Math.PI;
 }
+
+function ema(prev, next) { return prev == null ? next : prev + EMA_ALPHA * (next - prev); }
 
 function vis(landmarks, idx) {
   const p = landmarks[idx];
@@ -237,7 +250,8 @@ function pickSide(landmarks, cfg) {
   const l = cfg.left.map((i) => vis(landmarks, i));
   const r = cfg.right.map((i) => vis(landmarks, i));
   const score = (arr) => arr.reduce((s, p) => s + (p ? 1 : 0), 0);
-  return score(l) >= score(r) ? l : r;
+  const useLeft = score(l) >= score(r);
+  return { pts: useLeft ? l : r, idxs: useLeft ? cfg.left : cfg.right };
 }
 
 // ============================================================
@@ -423,6 +437,8 @@ function runAlignment(landmarks) {
       phase = "standby";
       stepIndex = 0;
       stepHoldStart = null;
+      smoothedAngle = null;
+      smoothedSpread = null;
       setPhaseChip("TRACKING", "good");
       hideAlert();
       return;
@@ -437,17 +453,30 @@ function runAlignment(landmarks) {
 // ============================================================
 // angle-based exercises (squat, curl, push-up)
 // ============================================================
-function runAngleExercise(landmarks) {
+function runAngleExercise(landmarks, worldLandmarks) {
   const cfg = EXERCISES[currentExercise];
   const framing = evaluateFraming(landmarks, cfg);
   drawLiveOutline(landmarks, framing.aligned);
 
-  const side = pickSide(landmarks, cfg);
-  if (side.some((p) => !p)) { setPhaseChip("NO LOCK", "muted"); return; }
+  const { pts, idxs } = pickSide(landmarks, cfg);
+  if (pts.some((p) => !p)) { setPhaseChip("NO LOCK", "muted"); return; }
 
-  const [a, b, c] = side.map(toPx);
-  const angle = angleBetween(a, b, c);
-  if (angle == null) return;
+  // Prefer MediaPipe's real-world landmarks — actual 3D coordinates in meters, hip-centered.
+  // These are scale-invariant by construction (no screen-size dependency at all), unlike the
+  // 2D image landmarks which are normalized to frame width/height. Angles are already scale-
+  // invariant even in 2D, but world landmarks are also robust to camera-angle perspective
+  // distortion since they're a real reconstruction, not a flat projection. Falls back to the
+  // 2D pixel points if world landmarks aren't available for some reason.
+  const worldPts = worldLandmarks ? idxs.map((i) => worldLandmarks[i]) : null;
+  const usingWorld = worldPts && worldPts.every(Boolean);
+  const anglePts = usingWorld ? worldPts : pts.map(toPx);
+  document.getElementById("angleLab").textContent = cfg.angleLabel + (usingWorld ? " · 3D" : " · 2D fallback");
+
+  const rawAngle = angleBetween(anglePts[0], anglePts[1], anglePts[2]);
+  if (rawAngle == null) return;
+
+  smoothedAngle = ema(smoothedAngle, rawAngle);
+  const angle = smoothedAngle;
   document.getElementById("angleVal").textContent = Math.round(angle) + "°";
 
   let tone = "rgba(198,255,61,0.9)";
@@ -496,7 +525,9 @@ function runFootworkExercise(landmarks) {
 
   const shoulderW = dist(toDisplayPx(lS), toDisplayPx(rS)) || 1;
   const ankleDist = dist(toDisplayPx(lA), toDisplayPx(rA));
-  const spreadRatio = ankleDist / shoulderW;
+  const rawSpread = ankleDist / shoulderW;
+  smoothedSpread = ema(smoothedSpread, rawSpread);
+  const spreadRatio = smoothedSpread;
 
   const step = cfg.steps[stepIndex];
   const hit = step.name === "apart" ? spreadRatio >= step.minSpreadRatio : spreadRatio <= step.maxSpreadRatio;
@@ -533,10 +564,11 @@ function renderLoop() {
   if (modelReady && poseLandmarker) {
     const result = poseLandmarker.detectForVideo(video, performance.now());
     const landmarks = result.landmarks && result.landmarks[0];
+    const worldLandmarks = result.worldLandmarks && result.worldLandmarks[0];
     if (landmarks) {
       if (firstPoseAt == null) firstPoseAt = Date.now();
       if (appMode === "align") runAlignment(landmarks);
-      else if (EXERCISES[currentExercise].type === "angle") runAngleExercise(landmarks);
+      else if (EXERCISES[currentExercise].type === "angle") runAngleExercise(landmarks, worldLandmarks);
       else runFootworkExercise(landmarks);
     }
   }
@@ -593,6 +625,8 @@ function switchExercise(key) {
   phase = "standby";
   stepIndex = 0;
   stepHoldStart = null;
+  smoothedAngle = null;
+  smoothedSpread = null;
   renderTabs();
   renderRules();
   hideAlert();
@@ -688,6 +722,8 @@ window.addEventListener("load", () => {
     document.getElementById("log").innerHTML = "";
     phase = "standby";
     stepIndex = 0;
+    smoothedAngle = null;
+    smoothedSpread = null;
   });
 
   document.getElementById("realignBtn").addEventListener("click", () => {
